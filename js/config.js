@@ -1,5 +1,5 @@
 /* =====================================================================
-   GURUKUL ONLINE APP — CORE CONFIG, FIREBASE, EMAIL ENGINE & UTILITIES
+   GURUKUL ONLINE APP — CORE CONFIG, FIREBASE, EMAIL, COUPONS & HELPERS
    File: js/config.js
    ===================================================================== */
 
@@ -14,7 +14,6 @@ const FIREBASE_CONFIG = {
   measurementId: "G-L7S03ZYXY6"
 };
 
-// Firebase Init (Compat SDK 10.12.2)
 if (!firebase.apps.length) {
   firebase.initializeApp(FIREBASE_CONFIG);
 }
@@ -42,7 +41,6 @@ const APP_CONFIG = {
   adminUid: "YRTrZhXoNNTv4LgzzWw2dEIWh8o2",
   vapidKey: "BGu2k-v63mtPPweBVnfItgTXxXHKGeKhwr03wfFt-xBieargouhXsCTnm5O3ONas1KgtVaSS13BXNl04Rz1Ttuo",
 
-  // 2-Server Email Pool (Server 0 = OTP Primary, Server 1 = Receipt Primary, Auto-Failover)
   emailServers: [
     {
       name: "OTP Server (noreply.gurukulonline)",
@@ -54,16 +52,16 @@ const APP_CONFIG = {
     }
   ],
 
-  // Default Payment Details (Live Override from Firebase publicSettings/payment via Admin Panel)
   defaultPayment: {
     upiId: "8739840038@ybl",
     accountHolder: "Piyush Royal",
     merchantNote: "Gurukul Online Course & Books"
   },
 
-  // Course Categories
+  // Class 5 से शुरू (पुराने Class 6-8 बैच व टेस्ट 100% सुरक्षित)
   categories: [
     "All",
+    "Class 5",
     "Class 6-8",
     "Class 9-10",
     "Class 11-12 Science",
@@ -76,23 +74,24 @@ const APP_CONFIG = {
   ]
 };
 
-// Shared Global State (Accessed across all JS modules)
 const APP_STATE = {
-  currentUser: null,        // Firebase Auth User
-  userProfile: null,        // Realtime DB users/{uid}
+  currentUser: null,
+  userProfile: null,
   isAdmin: false,
+  adminGateBypass: false,
   publicSettings: {
     payment: { ...APP_CONFIG.defaultPayment },
-    appOnlyLock: false,     // Admin APK बन जाने के बाद इसे ON कर सकते हैं
+    appOnlyLock: false,
     apkDownloadUrl: "",
+    playStoreUrl: "",
     fcmPushServerUrl: "",
-    announcement: "GURUKUL ONLINE APP में आपका स्वागत है! लाइव क्लासेस, नोट्स, CBT टेस्ट और बुक्स एक ही जगह।",
+    announcement: "GURUKUL ONLINE APP में आपका स्वागत है! Class 5th से 12th व प्रतियोगी परीक्षाओं की लाइव क्लासेस, नोट्स, CBT टेस्ट और बुक्स एक ही जगह।",
     banners: []
   },
   batches: {},
-  enrollments: {},          // Current user's active enrollments
+  enrollments: {},
   books: {},
-  orders: {},               // Current user's orders
+  orders: {},
   tests: {},
   testAttempts: {},
   doubts: {},
@@ -104,7 +103,7 @@ const APP_STATE = {
 };
 
 // =========================================================
-// 2. LIVE PUBLIC SETTINGS SYNC (UPI, BANNERS, APP-ONLY LOCK)
+// 2. LIVE PUBLIC SETTINGS SYNC (UPI, BANNERS, APK/PLAY STORE)
 // =========================================================
 function initPublicSettingsListener() {
   db.ref("publicSettings").on("value", (snap) => {
@@ -116,13 +115,13 @@ function initPublicSettingsListener() {
         merchantNote: (val.payment && val.payment.merchantNote) ? val.payment.merchantNote : APP_CONFIG.defaultPayment.merchantNote
       },
       appOnlyLock: Boolean(val.appOnlyLock),
-      apkDownloadUrl: val.apkDownloadUrl || "",
-      fcmPushServerUrl: val.fcmPushServerUrl || "",
+      apkDownloadUrl: (val.apkDownloadUrl || "").trim(),
+      playStoreUrl: (val.playStoreUrl || "").trim(),
+      fcmPushServerUrl: (val.fcmPushServerUrl || "").trim(),
       announcement: val.announcement || APP_STATE.publicSettings.announcement,
       banners: val.banners ? (Array.isArray(val.banners) ? val.banners : Object.values(val.banners)) : []
     };
 
-    // Update announcement ticker & banners if UI is mounted
     const tickerEl = document.getElementById("homeAnnouncementText");
     if (tickerEl) tickerEl.textContent = APP_STATE.publicSettings.announcement;
     if (typeof window.renderHomeBanners === "function") window.renderHomeBanners();
@@ -135,7 +134,7 @@ function getLivePaymentConfig() {
 }
 
 // =========================================================
-// 3. APP-ONLY SECURITY GATE (APK / CAPACITOR / WEBVIEW CHECK)
+// 3. APP-ONLY SECURITY GATE (APK + PLAY STORE + ADMIN BYPASS)
 // =========================================================
 function isRunningInOfficialApp() {
   const ua = navigator.userAgent || "";
@@ -145,22 +144,42 @@ function isRunningInOfficialApp() {
   return isNativeBridge || isAndroidWebView || isLocalDev;
 }
 
+function bypassGateForAdminLogin() {
+  APP_STATE.adminGateBypass = true;
+  const gateEl = document.getElementById("appOnlySecurityGate");
+  if (gateEl) gateEl.classList.add("hidden");
+  showToast("केवल Admin ईमेल-पासवर्ड से लॉगिन करें (छात्र ब्राउज़र में ब्लॉक रहेंगे)।", "INFO");
+}
+
 function checkAppOnlySecurityGate() {
   const gateEl = document.getElementById("appOnlySecurityGate");
   if (!gateEl) return;
 
-  // Admin को हमेशा ब्राउज़र से भी एक्सेस मिलता है
   if (APP_STATE.isAdmin) {
     gateEl.classList.add("hidden");
     return;
   }
 
-  const shouldBlockBrowser = APP_STATE.publicSettings.appOnlyLock && !isRunningInOfficialApp();
+  // अगर कोई छात्र लॉगिन कर ले, तो Admin Bypass तुरंत खत्म होकर लॉक लग जाएगा
+  if (APP_STATE.currentUser && !APP_STATE.isAdmin) {
+    APP_STATE.adminGateBypass = false;
+  }
+
+  const shouldBlockBrowser = APP_STATE.publicSettings.appOnlyLock && !isRunningInOfficialApp() && !APP_STATE.adminGateBypass;
   if (shouldBlockBrowser) {
-    const dlBtn = document.getElementById("appOnlyDownloadLink");
-    if (dlBtn) {
-      dlBtn.href = APP_STATE.publicSettings.apkDownloadUrl || "#";
-      dlBtn.classList.toggle("hidden", !APP_STATE.publicSettings.apkDownloadUrl);
+    const apkBtn = document.getElementById("appOnlyDownloadLink");
+    const playBtn = document.getElementById("appOnlyPlayStoreLink");
+
+    const apkUrl = APP_STATE.publicSettings.apkDownloadUrl || "";
+    const playUrl = APP_STATE.publicSettings.playStoreUrl || "";
+
+    if (apkBtn) {
+      apkBtn.href = apkUrl || "#";
+      apkBtn.classList.toggle("hidden", !apkUrl);
+    }
+    if (playBtn) {
+      playBtn.href = playUrl || "#";
+      playBtn.classList.toggle("hidden", !playUrl);
     }
     gateEl.classList.remove("hidden");
   } else {
@@ -169,12 +188,111 @@ function checkAppOnlySecurityGate() {
 }
 
 // =========================================================
-// 4. SMART 2-SERVER EMAIL ENGINE (AUTO FAILOVER + QUOTA)
+// 4. GOOGLE DRIVE / DIRECT IMAGE URL AUTO-CONVERTER
+// =========================================================
+function normalizeDirectImageUrl(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return "";
+  if (url.startsWith("data:image/")) return url;
+
+  // Google Drive share link -> Direct fast image URL
+  const m1 = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+  if (m1 && m1[1]) return `https://lh3.googleusercontent.com/d/${m1[1]}=w1200`;
+
+  const m2 = url.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*id=([a-zA-Z0-9_-]{15,})/);
+  if (m2 && m2[1]) return `https://lh3.googleusercontent.com/d/${m2[1]}=w1200`;
+
+  return url;
+}
+
+// =========================================================
+// 5. UNIFIED PRO COUPON ENGINE (PERCENT, FLAT, MAX CAP, MIN ORDER,
+//    FREE SHIPPING, FIRST-N-USERS, EXPIRY, COURSE/BOOK/BATCH TARGET)
+// =========================================================
+function evaluateCouponForOrder(coupon, ctx) {
+  // ctx: { orderType: "COURSE"|"BOOK", itemId, subtotal, shippingTotal }
+  if (!coupon || coupon.active === false) {
+    return { valid: false, reason: "यह कूपन कोड अमान्य या बंद हो चुका है।" };
+  }
+  if (coupon.expiresAt && Number(coupon.expiresAt) < Date.now()) {
+    return { valid: false, reason: "इस कूपन कोड की समय-सीमा समाप्त हो गई है।" };
+  }
+
+  const maxUses = Number(coupon.maxUses || 0);
+  const usedCount = Number(coupon.usedCount || 0);
+  if (maxUses > 0 && usedCount >= maxUses) {
+    return { valid: false, reason: `यह ऑफर पहले ${maxUses} छात्रों के लिए था — अब पूरा हो चुका है।` };
+  }
+
+  const applyOn = (coupon.applyOn || "ALL").toUpperCase();
+  if (applyOn === "COURSE" && ctx.orderType !== "COURSE") {
+    return { valid: false, reason: "यह कूपन केवल ऑनलाइन कोर्सेज (Batches) पर लागू है।" };
+  }
+  if (applyOn === "BOOK" && ctx.orderType !== "BOOK") {
+    return { valid: false, reason: "यह कूपन केवल बुक स्टोर की किताबों पर लागू है।" };
+  }
+  if (coupon.targetBatchId && ctx.orderType === "COURSE" && coupon.targetBatchId !== ctx.itemId) {
+    return { valid: false, reason: "यह कूपन इस बैच के लिए मान्य नहीं है।" };
+  }
+
+  const subtotal = Number(ctx.subtotal || 0);
+  const shippingTotal = Number(ctx.shippingTotal || 0);
+  const minAmt = Number(coupon.minOrderAmount || 0);
+  if (minAmt > 0 && subtotal < minAmt) {
+    return { valid: false, reason: `यह कूपन कम से कम ${formatCurrency(minAmt)} के ऑर्डर पर ही लागू होगा।` };
+  }
+
+  const dType = (coupon.discountType || "PERCENT").toUpperCase();
+  const dVal = Number(coupon.discountValue || 0);
+  const maxDisc = Number(coupon.maxDiscount || 0);
+
+  let discountAmount = 0;
+  let freeShipping = false;
+  let label = "";
+
+  if (dType === "FREE_SHIPPING") {
+    if (ctx.orderType !== "BOOK") {
+      return { valid: false, reason: "Free Delivery कूपन केवल बुक स्टोर ऑर्डर पर लागू होता है।" };
+    }
+    if (shippingTotal <= 0) {
+      return { valid: false, reason: "इस ऑर्डर पर पहले से ही डिलीवरी FREE है।" };
+    }
+    discountAmount = shippingTotal;
+    freeShipping = true;
+    label = "FREE Home Delivery";
+  } else if (dType === "FLAT") {
+    discountAmount = Math.min(subtotal, dVal);
+    label = `${formatCurrency(discountAmount)} Flat छूट`;
+  } else {
+    // PERCENT (Default)
+    discountAmount = Math.round((subtotal * dVal) / 100);
+    if (maxDisc > 0) discountAmount = Math.min(discountAmount, maxDisc);
+    discountAmount = Math.min(subtotal, discountAmount);
+    label = `${dVal}% छूट${maxDisc > 0 ? ` (अधिकतम ${formatCurrency(maxDisc)})` : ""}`;
+  }
+
+  const gross = subtotal + shippingTotal;
+  // UPI के लिए न्यूनतम ₹1 सुरक्षित रखा गया है (या ₹0 होने पर ₹1 टोकन)
+  const finalAmount = Math.max(1, gross - discountAmount);
+  const effectiveDiscount = Math.max(0, gross - finalAmount);
+
+  return {
+    valid: true,
+    code: coupon.code,
+    discountType: dType,
+    discountAmount: effectiveDiscount,
+    freeShipping,
+    finalAmount,
+    label
+  };
+}
+
+// =========================================================
+// 6. SMART 2-SERVER EMAIL ENGINE (AUTO FAILOVER + QUOTA)
 // =========================================================
 async function sendAppEmail({ to, subject, htmlBody, type = "OTP", pdfBase64 = null, pdfFileName = null }) {
   if (!to || !to.includes("@")) return { success: false, error: "Invalid email" };
 
-  // OTP के लिए Server 0 पहले, Receipt के लिए Server 1 पहले (फेल होने पर ऑटो बैकअप)
   const order = type === "RECEIPT" ? [1, 0] : [0, 1];
   const payload = { to, subject, htmlBody, pdfBase64, pdfFileName };
 
@@ -234,7 +352,7 @@ function buildOfficialEmailHTML({ heading, userName, bodyHtml }) {
           सादर,<br/>
           <strong>${APP_CONFIG.appName} Team</strong><br/>
           ${APP_CONFIG.address}<br/>
-          24x7 Support Helpline: ${APP_CONFIG.helplines.join(" / ")}
+          24×7 Support Helpline: ${APP_CONFIG.helplines.join(" / ")}
         </p>
       </div>
     </div>
@@ -242,7 +360,7 @@ function buildOfficialEmailHTML({ heading, userName, bodyHtml }) {
 }
 
 // =========================================================
-// 5. SECURITY, HASHING, DEVICE ID & PAYMENT LINK HELPERS
+// 7. SECURITY, HASHING, WHATSAPP & FORMATTING HELPERS
 // =========================================================
 function escapeHtml(str) {
   return String(str ?? "")
@@ -301,8 +419,17 @@ function buildQrImageUrl(dataStr, size = 240) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(dataStr)}`;
 }
 
+// Student -> Director Helpline WhatsApp
 function buildWhatsAppHelpLink(messageText) {
   return `https://wa.me/${APP_CONFIG.whatsappPrimary}?text=${encodeURIComponent(messageText)}`;
+}
+
+// Admin -> Direct Student Phone WhatsApp (FIXED!)
+function buildStudentWhatsAppLink(phoneRaw, messageText = "") {
+  const digits = String(phoneRaw || "").replace(/\D/g, "");
+  if (digits.length < 10) return "";
+  const fullNum = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${fullNum}?text=${encodeURIComponent(messageText)}`;
 }
 
 function formatCurrency(val) {
@@ -332,7 +459,6 @@ function formatDateOnly(ts) {
   }
 }
 
-// Image Compression (Keeps Firebase RTDB fast & light for Payment Proofs, Doubts & Thumbnails)
 function compressImageToBase64(file, maxWidth = 720, quality = 0.72) {
   return new Promise((resolve, reject) => {
     if (!file) return reject(new Error("No file selected"));
@@ -355,7 +481,6 @@ function compressImageToBase64(file, maxWidth = 720, quality = 0.72) {
   });
 }
 
-// Security Audit Logger
 function logSecurityEvent(eventType, details = "") {
   try {
     const uid = (APP_STATE.currentUser && APP_STATE.currentUser.uid) || "GUEST";
@@ -374,7 +499,6 @@ function logSecurityEvent(eventType, details = "") {
   } catch (e) {}
 }
 
-// Mobile-Safe PDF Generation Config
 function getSafePdfOptions(filename, heightPx = 1122) {
   window.scrollTo(0, 0);
   return {
@@ -387,7 +511,7 @@ function getSafePdfOptions(filename, heightPx = 1122) {
 }
 
 // =========================================================
-// 6. CUSTOM IN-APP MODALS, TOASTS & VIBRATION FEEDBACK
+// 8. CUSTOM IN-APP MODALS, TOASTS & VIBRATION FEEDBACK
 // =========================================================
 function triggerAlertFeedback() {
   try {
@@ -509,7 +633,6 @@ function showAppPrompt(message, defaultVal = "", title = "जानकारी 
   });
 }
 
-// Dark / Light Theme Switcher
 function applyAppTheme(mode) {
   const isDark = mode === "dark";
   document.documentElement.classList.toggle("dark", isDark);
