@@ -1,6 +1,6 @@
 /* =====================================================================
    GURUKUL ONLINE APP — AUTHENTICATION, EMAIL OTP, DEVICE LOCK & PUSH
-   File: js/auth.js (With Native Android APK Closed-App FCM Push Support)
+   File: js/auth.js (Final Complete Version + Layer 2 Silent Watchdog)
    ===================================================================== */
 
 let signupOtpHash = null;
@@ -427,7 +427,16 @@ function startStudentAppSession(user, profile) {
 
   trackRealtimeRef(db.ref(`users/${uid}`), "value", async (snap) => {
     const updated = snap.val();
-    if (!updated) return;
+    if (!updated) {
+      triggerAlertFeedback();
+      await showAppAlert(
+        "यह अकाउंट एडमिन द्वारा हटा दिया गया है। अधिक जानकारी के लिए हेल्पलाइन पर संपर्क करें।",
+        "Account Removed",
+        "DANGER"
+      );
+      return handleUserLogout(true);
+    }
+
     APP_STATE.userProfile = updated;
 
     if (updated.blocked === true) {
@@ -853,11 +862,11 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
 /* =====================================================================
-   LAYER 2: ZERO-FRICTION SILENT SECURITY WATCHDOG (BOTTOM OF js/auth.js)
+   LAYER 2: ZERO-FRICTION SILENT SECURITY WATCHDOG
    - Normal students feel 0% lag & 0 extra popups
-   - Silently catches Console/Admin Tampering, CBT Repeated Tab Switching
-     & Suspicious Activity, and logs directly to Admin Security Logs
+   - Silently catches Console/Admin Tampering & CBT Repeated Tab Switching
    ===================================================================== */
 (function initSilentSecurityWatchdog() {
   const ORIGINAL_ADMIN_UID = String((typeof APP_CONFIG !== "undefined" && APP_CONFIG.adminUid) || "");
@@ -890,7 +899,7 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (e) {}
   }
 
-  // 1. Admin Role / Console Tampering Guard (Zero impact on normal students)
+  // 1. Admin Role / Console Tampering Guard
   setInterval(() => {
     try {
       const user = (typeof auth !== "undefined" && auth.currentUser) || null;
@@ -916,14 +925,19 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (e) {}
   }, 5000);
 
-  // 2. Zero-Friction CBT Exam Monitor (Ignores 1-2 calls; silently logs 3+ exits)
+  // 2. Zero-Friction CBT Exam Monitor (Fixed Modal ID: cbtRunnerModal)
   document.addEventListener("visibilitychange", () => {
     try {
       const user = (typeof auth !== "undefined" && auth.currentUser) || null;
       if (!user || user.uid === ORIGINAL_ADMIN_UID) return;
 
-      const testModal = document.getElementById("cbtExamModal") || document.getElementById("testEngineModal");
-      const isTestRunning = Boolean(testModal && !testModal.classList.contains("hidden"));
+      const testModal = document.getElementById("cbtRunnerModal");
+      const isTestRunning = Boolean(
+        testModal &&
+        !testModal.classList.contains("hidden") &&
+        typeof activeCBT !== "undefined" &&
+        activeCBT !== null
+      );
 
       if (!isTestRunning) {
         cbtSwitchCount = 0;
@@ -971,4 +985,3 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 })();
-
