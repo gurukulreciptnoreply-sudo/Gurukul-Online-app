@@ -1,13 +1,10 @@
 /* =====================================================================
-   GURUKUL ONLINE APP — OFFICIAL BOOK STORE (ONLINE PAYMENT ONLY / NO COD)
+   GURUKUL ONLINE APP — OFFICIAL BOOK STORE (ONLINE PAYMENT + PRO COUPONS)
    File: js/bookstore.js
    ===================================================================== */
 
 let activeBookCartCoupon = null;
 
-// =========================================================
-// 1. BOOK STORE GRID & SEARCH RENDERER
-// =========================================================
 function renderBookStoreGrid() {
   const grid = document.getElementById("bookStoreGrid");
   if (!grid) return;
@@ -42,13 +39,14 @@ function renderBookStoreGrid() {
     const stock = Number(b.stock ?? 10);
     const outOfStock = stock <= 0;
     const inCartItem = (APP_STATE.cart || []).find((c) => c.bookId === b.bookId);
+    const cover = normalizeDirectImageUrl(b.coverUrl || "");
 
     return `
       <div class="ed-card ed-card-hover rounded-2xl overflow-hidden flex flex-col justify-between">
         <div>
           <div class="relative h-40 sm:h-48 bg-slate-100 overflow-hidden cursor-pointer flex items-center justify-center" onclick="openBookDetailModal('${escapeHtml(b.bookId)}')">
-            ${b.coverUrl
-              ? `<img src="${escapeHtml(b.coverUrl)}" alt="${escapeHtml(b.title)}" class="w-full h-full object-cover" />`
+            ${cover
+              ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(b.title)}" class="w-full h-full object-cover" />`
               : `<div class="w-full h-full brand-gradient text-white flex flex-col items-center justify-center p-3 text-center">
                   <i class="fa-solid fa-book text-3xl text-amber-300 mb-1.5"></i>
                   <span class="text-[11px] font-extrabold line-clamp-3">${escapeHtml(b.title)}</span>
@@ -90,9 +88,6 @@ function renderBookStoreGrid() {
   }).join("");
 }
 
-// =========================================================
-// 2. BOOK DETAIL MODAL & SAMPLE PAGE PREVIEW
-// =========================================================
 function openBookDetailModal(bookId) {
   const b = APP_STATE.books && APP_STATE.books[bookId];
   if (!b) return;
@@ -102,12 +97,13 @@ function openBookDetailModal(bookId) {
   const shippingFee = Number(b.shippingFee || 0);
   const stock = Number(b.stock ?? 10);
   const outOfStock = stock <= 0;
+  const cover = normalizeDirectImageUrl(b.coverUrl || "");
 
   document.getElementById("bookDetailBody").innerHTML = `
     <div class="flex flex-col sm:flex-row gap-4">
       <div class="w-full sm:w-40 h-52 rounded-2xl overflow-hidden bg-slate-100 border shrink-0 flex items-center justify-center">
-        ${b.coverUrl
-          ? `<img src="${escapeHtml(b.coverUrl)}" class="w-full h-full object-cover" />`
+        ${cover
+          ? `<img src="${escapeHtml(cover)}" class="w-full h-full object-cover" />`
           : `<div class="w-full h-full brand-gradient text-white flex items-center justify-center p-3 text-center"><i class="fa-solid fa-book text-4xl text-amber-300"></i></div>`
         }
       </div>
@@ -153,7 +149,7 @@ function openBookDetailModal(bookId) {
 
     <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl text-[11px] font-bold text-amber-950">
       <i class="fa-solid fa-shield-halved text-amber-600 mr-1"></i>
-      <strong>भुगतान नियम:</strong> यह किताब केवल <strong>100% सुरक्षित ऑनलाइन UPI पेमेंट</strong> से ऑर्डर होती है (Cash on Delivery उपलब्ध नहीं है)। ऑर्डर के तुरंत बाद PDF इनवॉइस व लाइव ट्रैकिंग मिलेगी।
+      <strong>भुगतान नियम:</strong> यह किताब केवल <strong>100% सुरक्षित ऑनलाइन UPI पेमेंट</strong> से ऑर्डर होती है (Cash on Delivery उपलब्ध नहीं है)।
     </div>
 
     <div class="grid grid-cols-2 gap-2.5 pt-1">
@@ -169,9 +165,6 @@ function openBookDetailModal(bookId) {
   openModalById("bookDetailModal");
 }
 
-// =========================================================
-// 3. SHOPPING CART MANAGEMENT (LOCALSTORAGE PERSISTED)
-// =========================================================
 function saveBookCartState() {
   localStorage.setItem("GURUKUL_BOOK_CART", JSON.stringify(APP_STATE.cart || []));
   updateHeaderCartBadges();
@@ -183,17 +176,13 @@ function addBookToCart(bookId, silent = false) {
   if (!b) return;
 
   const stock = Number(b.stock ?? 10);
-  if (stock <= 0) {
-    return showToast("यह किताब फिलहाल आउट ऑफ स्टॉक है।", "DANGER");
-  }
+  if (stock <= 0) return showToast("यह किताब फिलहाल आउट ऑफ स्टॉक है।", "DANGER");
 
   const cart = APP_STATE.cart || [];
   const existing = cart.find((it) => it.bookId === bookId);
 
   if (existing) {
-    if (existing.qty >= stock) {
-      return showToast(`अधिकतम उपलब्ध स्टॉक (${stock}) पहले ही कार्ट में है।`, "WARNING");
-    }
+    if (existing.qty >= stock) return showToast(`अधिकतम उपलब्ध स्टॉक (${stock}) पहले ही कार्ट में है।`, "WARNING");
     existing.qty += 1;
   } else {
     cart.push({
@@ -227,14 +216,9 @@ function updateBookCartQty(bookId, delta) {
   const maxStock = liveBook ? Number(liveBook.stock ?? 10) : 10;
   const nextQty = cart[idx].qty + delta;
 
-  if (nextQty <= 0) {
-    cart.splice(idx, 1);
-  } else if (nextQty > maxStock) {
-    showToast(`अधिकतम उपलब्ध स्टॉक केवल ${maxStock} है।`, "WARNING");
-    return;
-  } else {
-    cart[idx].qty = nextQty;
-  }
+  if (nextQty <= 0) cart.splice(idx, 1);
+  else if (nextQty > maxStock) { showToast(`अधिकतम उपलब्ध स्टॉक केवल ${maxStock} है।`, "WARNING"); return; }
+  else cart[idx].qty = nextQty;
 
   APP_STATE.cart = cart;
   activeBookCartCoupon = null;
@@ -263,16 +247,13 @@ function syncCartPricesWithLiveCatalog() {
 function calculateBookCartTotals() {
   const cart = APP_STATE.cart || [];
   const subtotal = cart.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
-  // डिलीवरी चार्ज: कार्ट की किताबों में सबसे ज्यादा शिपिंग चार्ज (एक ही पार्सल में आने पर बार-बार चार्ज न लगे)
   const shippingTotal = cart.reduce((maxFee, it) => Math.max(maxFee, Number(it.shippingFee) || 0), 0);
   const discount = activeBookCartCoupon ? Number(activeBookCartCoupon.discountAmount || 0) : 0;
+  const freeShipping = Boolean(activeBookCartCoupon && activeBookCartCoupon.freeShipping);
   const finalAmount = Math.max(1, subtotal + shippingTotal - discount);
-  return { subtotal, shippingTotal, discount, finalAmount };
+  return { subtotal, shippingTotal, discount, freeShipping, finalAmount };
 }
 
-// =========================================================
-// 4. BOOK CART MODAL + ADDRESS FORM + ONLINE-ONLY CHECKOUT
-// =========================================================
 function openBookCartModal() {
   syncCartPricesWithLiveCatalog();
   activeBookCartCoupon = null;
@@ -282,15 +263,12 @@ function openBookCartModal() {
 
 function getSavedShippingAddress() {
   let saved = {};
-  try {
-    saved = JSON.parse(localStorage.getItem("GURUKUL_SAVED_ADDRESS") || "{}");
-  } catch (e) {}
+  try { saved = JSON.parse(localStorage.getItem("GURUKUL_SAVED_ADDRESS") || "{}"); } catch (e) {}
   const p = APP_STATE.userProfile || {};
   return {
     fullName: saved.fullName || p.name || "",
     phone: saved.phone || p.phone || "",
     addressLine: saved.addressLine || "",
-    landmark: saved.landmark || "",
     city: saved.city || "",
     state: saved.state || "Rajasthan",
     pincode: saved.pincode || ""
@@ -318,43 +296,48 @@ function renderBookCartModalContent() {
   const addr = getSavedShippingAddress();
 
   body.innerHTML = `
-    <!-- Cart Items -->
     <div class="space-y-2.5">
-      ${cart.map((it) => `
-        <div class="p-3 rounded-2xl bg-slate-50 border flex items-center justify-between gap-3 text-xs">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-11 h-14 rounded-lg bg-indigo-100 overflow-hidden shrink-0 flex items-center justify-center">
-              ${it.coverUrl ? `<img src="${escapeHtml(it.coverUrl)}" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-book text-indigo-600"></i>`}
+      ${cart.map((it) => {
+        const cov = normalizeDirectImageUrl(it.coverUrl || "");
+        return `
+          <div class="p-3 rounded-2xl bg-slate-50 border flex items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-11 h-14 rounded-lg bg-indigo-100 overflow-hidden shrink-0 flex items-center justify-center">
+                ${cov ? `<img src="${escapeHtml(cov)}" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-book text-indigo-600"></i>`}
+              </div>
+              <div class="min-w-0">
+                <h5 class="font-extrabold text-slate-900 truncate">${escapeHtml(it.title)}</h5>
+                <div class="text-[11px] font-black text-emerald-700">${formatCurrency(it.price)} × ${it.qty} = ${formatCurrency(it.price * it.qty)}</div>
+              </div>
             </div>
-            <div class="min-w-0">
-              <h5 class="font-extrabold text-slate-900 truncate">${escapeHtml(it.title)}</h5>
-              <div class="text-[11px] font-black text-emerald-700">${formatCurrency(it.price)} × ${it.qty} = ${formatCurrency(it.price * it.qty)}</div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="updateBookCartQty('${escapeHtml(it.bookId)}', -1)" class="w-7 h-7 rounded-lg bg-white border font-black text-slate-700">-</button>
+              <span class="w-5 text-center font-extrabold">${it.qty}</span>
+              <button type="button" onclick="updateBookCartQty('${escapeHtml(it.bookId)}', 1)" class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-black">+</button>
             </div>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="updateBookCartQty('${escapeHtml(it.bookId)}', -1)" class="w-7 h-7 rounded-lg bg-white border font-black text-slate-700">-</button>
-            <span class="w-5 text-center font-extrabold">${it.qty}</span>
-            <button type="button" onclick="updateBookCartQty('${escapeHtml(it.bookId)}', 1)" class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-black">+</button>
-          </div>
-        </div>
-      `).join("")}
+        `;
+      }).join("")}
     </div>
 
-    <!-- Coupon Box -->
     <div class="bg-indigo-50/70 border border-indigo-200 p-3 rounded-2xl space-y-1.5">
       <div class="flex gap-2">
-        <input type="text" id="bookCartCouponInput" value="${activeBookCartCoupon ? escapeHtml(activeBookCartCoupon.code) : ""}" placeholder="कूपन कोड (यदि हो)" class="ed-input flex-1 px-3 py-2 rounded-xl text-xs font-extrabold uppercase bg-white" />
+        <input type="text" id="bookCartCouponInput" value="${activeBookCartCoupon ? escapeHtml(activeBookCartCoupon.code) : ""}" placeholder="कूपन कोड (जैसे: FREEDEL / BOOK20)" class="ed-input flex-1 px-3 py-2 rounded-xl text-xs font-extrabold uppercase bg-white" />
         <button type="button" onclick="applyBookCartCoupon()" class="bg-indigo-600 text-white font-extrabold px-4 py-2 rounded-xl text-xs">Apply</button>
       </div>
       <div id="bookCartCouponMsg" class="text-[11px] font-bold ${activeBookCartCoupon ? "text-emerald-700" : ""}">
-        ${activeBookCartCoupon ? `✅ कूपन '${escapeHtml(activeBookCartCoupon.code)}' लागू (${formatCurrency(activeBookCartCoupon.discountAmount)} छूट)` : ""}
+        ${activeBookCartCoupon ? `✅ कूपन '${escapeHtml(activeBookCartCoupon.code)}' लागू (${escapeHtml(activeBookCartCoupon.label || "")} • ${formatCurrency(activeBookCartCoupon.discountAmount)} बचत)` : ""}
       </div>
     </div>
 
-    <!-- Bill Summary -->
     <div class="p-3.5 rounded-2xl bg-slate-50 border space-y-1.5 text-xs">
       <div class="flex justify-between font-semibold text-slate-600"><span>किताबों का मूल्य (Subtotal)</span><span>${formatCurrency(totals.subtotal)}</span></div>
-      <div class="flex justify-between font-semibold text-slate-600"><span>होम डिलीवरी चार्ज</span><span class="${totals.shippingTotal === 0 ? "text-emerald-600 font-extrabold" : ""}">${totals.shippingTotal === 0 ? "FREE" : formatCurrency(totals.shippingTotal)}</span></div>
+      <div class="flex justify-between font-semibold text-slate-600">
+        <span>होम डिलीवरी चार्ज</span>
+        <span class="${totals.shippingTotal === 0 || totals.freeShipping ? "text-emerald-600 font-extrabold" : ""}">
+          ${totals.shippingTotal === 0 ? "FREE" : (totals.freeShipping ? `FREE (कूपन)` : formatCurrency(totals.shippingTotal))}
+        </span>
+      </div>
       ${totals.discount > 0 ? `<div class="flex justify-between font-bold text-emerald-700"><span>कूपन छूट</span><span>- ${formatCurrency(totals.discount)}</span></div>` : ""}
       <div class="flex justify-between font-black text-sm text-slate-900 pt-1.5 border-t border-slate-200">
         <span>कुल ऑनलाइन भुगतान (Only UPI)</span>
@@ -362,9 +345,8 @@ function renderBookCartModalContent() {
       </div>
     </div>
 
-    <!-- Shipping Address Form -->
     <div class="p-4 rounded-2xl border border-slate-200 space-y-2.5 text-xs">
-      <h4 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-location-dot text-rose-600 mr-1.5"></i> होम डिलीवरी का पूरा पता (Delivery Address)</h4>
+      <h4 class="font-extrabold text-sm text-slate-900"><i class="fa-solid fa-location-dot text-rose-600 mr-1.5"></i> होम डिलीवरी का पूरा पता</h4>
       <div class="grid sm:grid-cols-2 gap-2">
         <div>
           <label class="block text-[10px] font-bold text-slate-500 mb-0.5">प्राप्तकर्ता का पूरा नाम *</label>
@@ -395,10 +377,9 @@ function renderBookCartModalContent() {
       </div>
     </div>
 
-    <!-- Payment Policy Note (Strictly Online / No COD) -->
     <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900 flex items-center gap-2">
       <i class="fa-solid fa-lock text-emerald-600 text-sm shrink-0"></i>
-      <span>भुगतान माध्यम: केवल <strong>ऑनलाइन UPI पेमेंट (0% फीस)</strong>। Cash on Delivery (COD) उपलब्ध नहीं है।</span>
+      <span>भुगतान माध्यम: केवल <strong>ऑनलाइन UPI पेमेंट (0% फीस)</strong>। Cash on Delivery उपलब्ध नहीं है।</span>
     </div>
 
     <button type="button" onclick="proceedBookCartToOnlinePayment()" class="w-full emerald-gradient text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-xl flex items-center justify-center gap-2">
@@ -408,29 +389,39 @@ function renderBookCartModalContent() {
 }
 
 async function applyBookCartCoupon() {
-  const code = (document.getElementById("bookCartCouponInput")?.value || "").trim().toUpperCase();
+  const code = (document.getElementById("bookCartCouponInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const msgEl = document.getElementById("bookCartCouponMsg");
   if (!code) return;
 
+  const cart = APP_STATE.cart || [];
+  const subtotal = cart.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+  const shippingTotal = cart.reduce((maxFee, it) => Math.max(maxFee, Number(it.shippingFee) || 0), 0);
+
   const snap = await db.ref(`coupons/${code}`).once("value");
   const c = snap.val();
-  if (!c || !c.active || (c.expiresAt && Number(c.expiresAt) < Date.now())) {
+  const res = evaluateCouponForOrder(c, {
+    orderType: "BOOK",
+    itemId: "",
+    subtotal,
+    shippingTotal
+  });
+
+  if (!res.valid) {
     activeBookCartCoupon = null;
     if (msgEl) {
       msgEl.className = "text-[11px] font-bold text-rose-600";
-      msgEl.textContent = "❌ अमान्य या एक्सपायर कूपन कोड।";
+      msgEl.textContent = `❌ ${res.reason}`;
     }
     return;
   }
 
-  const cart = APP_STATE.cart || [];
-  const subtotal = cart.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
-  const discAmt = c.discountType === "FLAT"
-    ? Math.min(subtotal, Number(c.discountValue) || 0)
-    : Math.round((subtotal * (Number(c.discountValue) || 0)) / 100);
-
-  activeBookCartCoupon = { code, discountAmount: discAmt };
-  showToast(`कूपन ${code} लागू हो गया!`, "SUCCESS");
+  activeBookCartCoupon = {
+    code: res.code,
+    discountAmount: res.discountAmount,
+    freeShipping: res.freeShipping,
+    label: res.label
+  };
+  showToast(`कूपन ${res.code} लागू हो गया!`, "SUCCESS");
   renderBookCartModalContent();
 }
 
@@ -478,4 +469,4 @@ function proceedBookCartToOnlinePayment() {
     couponCode: activeBookCartCoupon ? activeBookCartCoupon.code : "",
     finalAmount: totals.finalAmount
   });
-}
+     }
