@@ -25,6 +25,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
+  <!-- Ad-Free HLS Video Engine (Cloudflare R2 / Bunny.net .m3u8 Support) -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js" async></script>
+
   <!-- Firebase Compat SDK 10.12.2 -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -49,10 +52,10 @@
   </div>
 
   <!-- ========================================================= -->
-  <!-- 2. APP-ONLY SECURITY GATE (BLOCKS BROWSER WHEN ENABLED)   -->
+  <!-- 2. APP-ONLY SECURITY GATE (APK + PLAY STORE + HELPLINE)   -->
   <!-- ========================================================= -->
-  <div id="appOnlySecurityGate" class="hidden fixed inset-0 z-[99990] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-5 text-center text-white">
-    <div class="max-w-sm w-full bg-slate-900 border border-indigo-500/40 rounded-3xl p-6 shadow-2xl space-y-4">
+  <div id="appOnlySecurityGate" class="hidden fixed inset-0 z-[99990] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-5 text-center text-white overflow-y-auto">
+    <div class="max-w-sm w-full bg-slate-900 border border-indigo-500/40 rounded-3xl p-6 shadow-2xl space-y-3.5 my-auto">
       <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" alt="Logo" class="w-16 h-16 mx-auto rounded-full bg-white p-1 border-2 border-amber-400" />
       <div class="inline-flex items-center gap-1.5 bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[10px] font-black px-3 py-1 rounded-full uppercase">
         <i class="fa-solid fa-shield-halved"></i> Anti-Piracy Protection Active
@@ -61,11 +64,34 @@
       <p class="text-xs text-slate-300 leading-relaxed">
         वीडियो, नोट्स और पेड कोर्सेज की सुरक्षा के लिए ब्राउज़र एक्सेस बंद है। कृपया <strong>GURUKUL ONLINE APP</strong> डाउनलोड करके लॉगिन करें।
       </p>
-      <a id="appOnlyDownloadLink" href="#" target="_blank" class="w-full inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold py-3 px-4 rounded-xl text-xs shadow-lg">
-        <i class="fa-brands fa-android text-base"></i> Official Android App डाउनलोड करें
+
+      <!-- Direct APK Download Button -->
+      <a id="appOnlyDownloadLink" href="#" target="_blank" rel="noopener" class="hidden w-full inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold py-3 px-4 rounded-xl text-xs shadow-lg">
+        <i class="fa-brands fa-android text-base"></i> Direct Android APK डाउनलोड करें
       </a>
-      <button type="button" onclick="openModalById('helplineModal')" class="w-full bg-white/10 hover:bg-white/15 text-indigo-200 font-bold py-2.5 rounded-xl text-xs">
-        <i class="fa-solid fa-headset mr-1"></i> सहायता (Helpline)
+
+      <!-- Google Play Store Button (Auto-shows when Admin adds Play Store URL) -->
+      <a id="appOnlyPlayStoreLink" href="#" target="_blank" rel="noopener" class="hidden w-full inline-flex items-center justify-center gap-2 emerald-gradient text-white font-extrabold py-3 px-4 rounded-xl text-xs shadow-lg">
+        <i class="fa-brands fa-google-play text-sm"></i> Google Play Store से डाउनलोड करें
+      </a>
+
+      <!-- Working Helpline Button -->
+      <button type="button" onclick="openModalById('helplineModal')" class="w-full bg-white/10 hover:bg-white/20 text-indigo-200 font-bold py-2.5 rounded-xl text-xs">
+        <i class="fa-solid fa-headset mr-1"></i> 24×7 सहायता (Helpline)
+      </button>
+
+      <!-- Direct Fallback Call/WhatsApp Row -->
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <a href="tel:9772564359" class="bg-indigo-600/80 hover:bg-indigo-600 text-white font-bold py-2 rounded-xl text-[11px] flex items-center justify-center gap-1">
+          <i class="fa-solid fa-phone"></i> Call Support
+        </a>
+        <a href="https://wa.me/919772564359?text=Namaste%20Sir%2C%20mujhe%20GURUKUL%20ONLINE%20APP%20download%20link%20chahiye." target="_blank" class="bg-emerald-600/80 hover:bg-emerald-600 text-white font-bold py-2 rounded-xl text-[11px] flex items-center justify-center gap-1">
+          <i class="fa-brands fa-whatsapp"></i> WhatsApp
+        </a>
+      </div>
+
+      <button type="button" onclick="bypassGateForAdminLogin()" class="text-[10px] text-slate-500 hover:text-indigo-300 font-bold pt-1 underline">
+        Admin Login (Only for Staff)
       </button>
     </div>
   </div>
@@ -73,9 +99,9 @@
   <!-- ========================================================= -->
   <!-- 3. TOAST NOTIFICATIONS & CUSTOM IN-APP DIALOG MODAL       -->
   <!-- ========================================================= -->
-  <div id="appToastContainer" class="fixed top-4 right-3 left-3 sm:left-auto sm:w-80 z-[99950] flex flex-col gap-2 pointer-events-none"></div>
+  <div id="appToastContainer" class="fixed top-4 right-3 left-3 sm:left-auto sm:w-80 z-[99998] flex flex-col gap-2 pointer-events-none"></div>
 
-  <div id="customDialogOverlay" class="hidden fixed inset-0 z-[99900] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="customDialogOverlay" class="hidden fixed inset-0 z-[99996] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200 modal-pop">
       <div id="customDialogHeader" class="brand-gradient text-white p-4 flex items-center gap-3">
         <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" class="w-10 h-10 rounded-full bg-white p-0.5 border border-amber-400" />
@@ -103,7 +129,6 @@
   <!-- ========================================================= -->
   <section id="authScreenView" class="hidden min-h-screen flex flex-col justify-between hero-gradient text-white">
     <div class="max-w-md w-full mx-auto px-4 pt-8 pb-6 flex-1 flex flex-col justify-center">
-      <!-- Brand Header -->
       <div class="text-center mb-6 space-y-2">
         <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" alt="Logo" class="w-16 h-16 mx-auto rounded-full bg-white p-1 border-2 border-amber-400 shadow-xl" />
         <span class="inline-block bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-extrabold px-3 py-0.5 rounded-full uppercase">Live Classes • Notes • CBT Tests • Book Store</span>
@@ -111,9 +136,7 @@
         <p class="text-xs text-indigo-200">Gurukul Senior Secondary School Dhankoli</p>
       </div>
 
-      <!-- Auth Card -->
       <div class="bg-white text-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl border border-white/20 space-y-4">
-        <!-- Switcher Tabs -->
         <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-2xl">
           <button type="button" id="authTabLoginBtn" onclick="switchAuthMode('LOGIN')" class="py-2.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow">लॉगिन (Login)</button>
           <button type="button" id="authTabSignupBtn" onclick="switchAuthMode('SIGNUP')" class="py-2.5 rounded-xl text-xs font-extrabold text-slate-600">नया अकाउंट (Sign Up)</button>
@@ -144,7 +167,7 @@
           </button>
         </form>
 
-        <!-- SIGNUP FORM (WITH EMAIL OTP VERIFICATION) -->
+        <!-- SIGNUP FORM (WITH CLASS 5 & EMAIL OTP VERIFICATION) -->
         <form id="signupFormBox" onsubmit="event.preventDefault(); handleStudentSignup();" class="hidden space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -159,6 +182,7 @@
           <div>
             <label class="block text-[11px] font-bold text-slate-600 mb-1">टारगेट क्लास / परीक्षा *</label>
             <select id="regTargetSelect" class="ed-input w-full px-3 py-2 rounded-xl text-xs font-bold">
+              <option value="Class 5">Class 5</option>
               <option value="Class 6-8">Class 6-8</option>
               <option value="Class 9-10">Class 9-10</option>
               <option value="Class 11-12 Science">Class 11-12 Science</option>
@@ -194,10 +218,9 @@
         </form>
       </div>
 
-      <!-- Footer Support -->
       <div class="text-center mt-5 space-y-1.5">
         <button type="button" onclick="openModalById('helplineModal')" class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-4 py-2 rounded-full text-xs font-bold text-amber-300">
-          <i class="fa-solid fa-phone-volume"></i> 24x7 Helpline: 9772564359, 9887071127
+          <i class="fa-solid fa-phone-volume"></i> 24×7 Helpline: 9772564359, 9887071127
         </button>
       </div>
     </div>
@@ -208,7 +231,6 @@
   <!-- ========================================================= -->
   <div id="studentAppShell" class="hidden min-h-screen flex flex-col">
 
-    <!-- Top Glass Bar -->
     <header class="app-topbar sticky top-0 z-40">
       <div class="max-w-5xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -237,21 +259,20 @@
       </div>
     </header>
 
-    <!-- Main Dynamic Content Container -->
     <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-5 pt-4 app-main-pad">
 
       <!-- TAB 1: HOME -->
       <section id="tabView_home" class="student-tab-pane space-y-5">
-        <!-- Announcement Bar -->
         <div class="announcement-bar rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5">
           <span class="bg-indigo-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase shrink-0">NEW</span>
           <p id="homeAnnouncementText" class="text-xs font-bold text-indigo-900 dark:text-indigo-200 line-clamp-1">GURUKUL ONLINE APP में आपका स्वागत है!</p>
         </div>
 
-        <!-- Promo Banner Slider -->
-        <div id="homeBannerTrack" class="banner-track no-scrollbar"></div>
+        <div class="space-y-2">
+          <div id="homeBannerTrack" class="banner-track no-scrollbar"></div>
+          <div id="homeBannerDots" class="flex items-center justify-center gap-1.5"></div>
+        </div>
 
-        <!-- Quick Action Shortcuts -->
         <div class="grid grid-cols-4 gap-2.5">
           <button type="button" onclick="switchStudentTab('batches', 'FREE')" class="ed-card ed-card-hover p-3 rounded-2xl flex flex-col items-center gap-1.5 text-center">
             <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base"><i class="fa-solid fa-circle-play"></i></div>
@@ -271,10 +292,8 @@
           </button>
         </div>
 
-        <!-- Pending Payment Zero-Panic Live Reminder (Shows only when student has pending payment) -->
         <div id="homePendingOrderBanner" class="hidden"></div>
 
-        <!-- Featured / Popular Batches -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-sm sm:text-base font-extrabold flex items-center gap-2"><i class="fa-solid fa-fire text-amber-500"></i> टॉप ऑनलाइन बैचेस</h2>
@@ -283,7 +302,6 @@
           <div id="homeFeaturedBatches" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
         </div>
 
-        <!-- Free Daily Tests / Quizzes -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-sm sm:text-base font-extrabold flex items-center gap-2"><i class="fa-solid fa-bolt text-pink-600"></i> फ्री ऑनलाइन टेस्ट व प्रैक्टिस</h2>
@@ -306,17 +324,12 @@
             <option value="FREE">केवल Free बैच</option>
           </select>
         </div>
-
-        <!-- Category Filter Chips -->
         <div id="batchCategoryChips" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
-
-        <!-- Batches Grid -->
         <div id="allBatchesContainer" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
       </section>
 
-      <!-- TAB 3: MY STUDY HUB (BATCHES, TESTS, DOUBTS, BOOKMARKS, ORDERS) -->
+      <!-- TAB 3: MY STUDY HUB -->
       <section id="tabView_mystudy" class="student-tab-pane hidden space-y-4">
-        <!-- Sub-Tab Navigation -->
         <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           <button type="button" id="subTabBtn_batches" onclick="switchMyStudySubTab('batches')" class="category-chip active px-4 py-2 rounded-xl text-xs font-extrabold"><i class="fa-solid fa-graduation-cap mr-1"></i> मेरे बैच</button>
           <button type="button" id="subTabBtn_tests" onclick="switchMyStudySubTab('tests')" class="category-chip px-4 py-2 rounded-xl text-xs font-extrabold"><i class="fa-solid fa-laptop-code mr-1"></i> CBT टेस्ट</button>
@@ -351,7 +364,7 @@
         </div>
       </section>
 
-      <!-- TAB 4: OFFLINE BOOK STORE (ONLINE PAYMENT ONLY / NO COD) -->
+      <!-- TAB 4: OFFLINE BOOK STORE -->
       <section id="tabView_bookstore" class="student-tab-pane hidden space-y-4">
         <div class="hero-gradient text-white p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-lg">
           <div>
@@ -398,7 +411,7 @@
             <i class="fa-solid fa-chevron-right text-slate-400"></i>
           </button>
           <button type="button" onclick="openModalById('helplineModal')" class="w-full p-4 flex items-center justify-between hover:bg-slate-50">
-            <span class="flex items-center gap-3"><i class="fa-brands fa-whatsapp text-emerald-500 text-base w-5"></i> 24x7 सपोर्ट और WhatsApp हेल्पलाइन</span>
+            <span class="flex items-center gap-3"><i class="fa-brands fa-whatsapp text-emerald-500 text-base w-5"></i> 24×7 सपोर्ट और WhatsApp हेल्पलाइन</span>
             <i class="fa-solid fa-chevron-right text-slate-400"></i>
           </button>
           <div class="p-4 flex items-center justify-between text-[11px] text-slate-500">
@@ -413,7 +426,6 @@
       </section>
     </main>
 
-    <!-- 5-Tab Bottom Navigation Bar -->
     <nav class="bottom-nav">
       <div class="max-w-5xl mx-auto grid grid-cols-5">
         <button type="button" id="bnav_home" onclick="switchStudentTab('home')" class="bottom-nav-btn active">
@@ -441,24 +453,24 @@
   </div>
 
   <!-- ========================================================= -->
-  <!-- 6. ADMIN MASTER CONTROL PANEL SHELL                       -->
+  <!-- 6 ADMIN MASTER CONTROL PANEL SHELL                       -->
   <!-- ========================================================= -->
   <div id="adminAppShell" class="hidden min-h-screen flex flex-col">
     <header class="brand-gradient text-white sticky top-0 z-40 shadow-lg">
-      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5">
-          <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" class="w-10 h-10 rounded-full bg-white p-0.5 border-2 border-amber-400" />
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="font-extrabold text-sm sm:text-base">GURUKUL ONLINE — ADMIN MASTER</h1>
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" class="w-10 h-10 rounded-full bg-white p-0.5 border-2 border-amber-400 shrink-0" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="font-extrabold text-sm sm:text-base truncate">GURUKUL ONLINE — ADMIN</h1>
               <span class="bg-emerald-400 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full">UID LOCKED</span>
             </div>
-            <p class="text-[10px] text-indigo-200">Courses • Payments • Live UPI • Book Store • Push Alerts</p>
+            <p class="text-[10px] text-indigo-200 truncate">Courses • Payments • Live UPI • Book Store • Push</p>
           </div>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" onclick="adminCheckEmailQuotaUI()" class="bg-white/15 hover:bg-white/25 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1">
-            <i class="fa-solid fa-envelope-circle-check text-amber-300"></i> <span id="adminEmailQuotaLabel">Email Quota</span>
+            <i class="fa-solid fa-envelope-circle-check text-amber-300"></i> <span id="adminEmailQuotaLabel">Quota</span>
           </button>
           <button type="button" onclick="toggleAppTheme()" class="bg-white/15 hover:bg-white/25 w-8 h-8 rounded-xl flex items-center justify-center"><i class="fa-solid fa-circle-half-stroke"></i></button>
           <button type="button" onclick="handleUserLogout()" class="bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-xl text-xs font-extrabold shadow flex items-center gap-1">
@@ -469,27 +481,25 @@
     </header>
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 space-y-4">
-      <!-- Live KPI Summary Cards -->
       <div id="adminStatsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="ed-card p-4 rounded-2xl">
+        <div class="ed-card p-3.5 rounded-2xl">
           <div class="text-[11px] font-bold text-slate-500">कुल कमाई (Approved Revenue)</div>
           <div id="statAdminRevenue" class="text-xl font-black text-emerald-600 mt-1">₹0</div>
         </div>
-        <div class="ed-card p-4 rounded-2xl">
+        <div class="ed-card p-3.5 rounded-2xl">
           <div class="text-[11px] font-bold text-slate-500">कुल रजिस्टर्ड छात्र</div>
           <div id="statAdminStudents" class="text-xl font-black text-indigo-600 mt-1">0</div>
         </div>
-        <div class="ed-card p-4 rounded-2xl">
+        <div class="ed-card p-3.5 rounded-2xl">
           <div class="text-[11px] font-bold text-slate-500">पेंडिंग पेमेंट अप्रूवल</div>
           <div id="statAdminPendingPay" class="text-xl font-black text-rose-600 mt-1">0</div>
         </div>
-        <div class="ed-card p-4 rounded-2xl">
+        <div class="ed-card p-3.5 rounded-2xl">
           <div class="text-[11px] font-bold text-slate-500">एक्टिव कोर्सेज / किताबें</div>
           <div id="statAdminCatalog" class="text-xl font-black text-amber-600 mt-1">0 / 0</div>
         </div>
       </div>
 
-      <!-- Admin Navigation Grid -->
       <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
         <button type="button" id="admTabBtn_payments" onclick="switchAdminTab('payments')" class="admin-tab-btn active-admin-tab px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5"><i class="fa-solid fa-indian-rupee-sign text-emerald-600"></i> 1. पेमेंट्स व अप्रूवल</button>
         <button type="button" id="admTabBtn_batches" onclick="switchAdminTab('batches')" class="admin-tab-btn px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5"><i class="fa-solid fa-layer-group text-indigo-600"></i> 2. बैच व वीडियो/नोट्स</button>
@@ -501,13 +511,12 @@
         <button type="button" id="admTabBtn_settings" onclick="switchAdminTab('settings')" class="admin-tab-btn px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5"><i class="fa-solid fa-sliders text-slate-600"></i> 8. Live UPI व सिक्योरिटी</button>
       </div>
 
-      <!-- Dynamic Admin Tab Content Container (Populated by js/admin.js) -->
       <div id="adminWorkspaceContainer" class="space-y-4"></div>
     </main>
   </div>
 
   <!-- ========================================================= -->
-  <!-- 7. INTERACTIVE MODALS (COURSE, CLASSROOM, PAYMENT, MEDIA) -->
+  <!-- 7. INTERACTIVE MODALS                                     -->
   <!-- ========================================================= -->
 
   <!-- A. Batch Details & Coupon Modal -->
@@ -521,7 +530,7 @@
     </div>
   </div>
 
-  <!-- B. Batch Classroom Modal (Subjects -> Chapters -> Video/Notes/eBooks/DPP) -->
+  <!-- B. Batch Classroom Modal -->
   <div id="batchClassroomModal" class="hidden fixed inset-0 z-[75] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto modal-pop">
       <div class="brand-gradient text-white px-5 py-3.5 flex items-center justify-between">
@@ -535,7 +544,7 @@
     </div>
   </div>
 
-  <!-- C. Zero-Panic UPI Checkout & Payment Verification Modal -->
+  <!-- C. Zero-Panic UPI Checkout Modal -->
   <div id="upiCheckoutModal" class="hidden fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl my-auto modal-pop">
       <div class="emerald-gradient text-white px-5 py-3.5 flex items-center justify-between">
@@ -543,7 +552,7 @@
           <i class="fa-solid fa-shield-check text-amber-300 text-lg"></i>
           <div>
             <h3 id="checkoutModalTitle" class="font-extrabold text-sm sm:text-base">100% सुरक्षित UPI पेमेंट (0% फीस)</h3>
-            <p class="text-[10px] text-emerald-100">तुरंत रसीद + ईमेल प्रूफ + 24x7 हेल्पलाइन गारंटी</p>
+            <p class="text-[10px] text-emerald-100">तुरंत रसीद + ईमेल प्रूफ + 24×7 हेल्पलाइन गारंटी</p>
           </div>
         </div>
         <button type="button" onclick="closeModalById('upiCheckoutModal')" class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
@@ -552,14 +561,17 @@
     </div>
   </div>
 
-  <!-- D. Protected Custom Video Player Modal (With Moving Watermark & Live Chat) -->
+  <!-- D. PRO PROTECTED VIDEO PLAYER MODAL (PAUSE SHIELD + DOUBLE TAP + QUALITY + HLS) -->
   <div id="protectedVideoModal" class="hidden fixed inset-0 z-[90] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-    <div id="protectedVideoCard" class="protected-media-zone bg-slate-900 text-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-700 my-auto modal-pop">
+    <div id="protectedVideoCard" class="protected-media-zone bg-slate-950 text-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-800 my-auto modal-pop">
       <!-- Top Video Header -->
-      <div class="px-4 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <h4 id="playerVideoTitle" class="font-extrabold text-xs sm:text-sm text-amber-300 truncate">Class Lecture</h4>
-          <p id="playerVideoSub" class="text-[10px] text-slate-400 truncate">GURUKUL ONLINE APP • Protected Stream</p>
+      <div id="playerHeaderBar" class="px-3.5 py-2.5 bg-slate-950/95 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="min-w-0 flex items-center gap-2">
+          <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" class="w-7 h-7 rounded-full bg-white p-0.5 shrink-0" />
+          <div class="min-w-0">
+            <h4 id="playerVideoTitle" class="font-extrabold text-xs sm:text-sm text-amber-300 truncate">Class Lecture</h4>
+            <p id="playerVideoSub" class="text-[10px] text-slate-400 truncate">GURUKUL ONLINE APP • Protected HD Class</p>
+          </div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" id="btnBookmarkVideo" onclick="toggleCurrentVideoBookmark()" class="bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg text-[11px] font-bold"><i class="fa-regular fa-bookmark"></i></button>
@@ -569,27 +581,53 @@
       </div>
 
       <!-- Protected Video Stage -->
-      <div class="video-stage">
+      <div id="playerStageWrap" class="video-stage">
         <div id="ytPlayerMount" class="w-full h-full"></div>
-        <div id="videoClickShield" class="video-click-shield" onclick="toggleCustomVideoPlayPause()"></div>
+
+        <!-- Branded Gurukul Pause / End Shield (Blocks YouTube Recommendations & Logo Overlay) -->
+        <div id="videoPauseShield" class="hidden absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center text-center p-4 gap-3 cursor-pointer" onclick="toggleCustomVideoPlayPause()">
+          <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" class="w-14 h-14 rounded-full bg-white p-1 border-2 border-amber-400 shadow-xl" />
+          <div id="videoPauseShieldTitle" class="text-xs sm:text-sm font-extrabold text-white max-w-md line-clamp-1">GURUKUL ONLINE CLASS</div>
+          <div class="w-14 h-14 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xl shadow-2xl">
+            <i class="fa-solid fa-play ml-1"></i>
+          </div>
+          <span class="text-[10px] font-bold text-indigo-200">वीडियो जारी रखने के लिए टैप करें (Tap to Resume)</span>
+        </div>
+
+        <!-- Double-Tap Seek Feedback Badge -->
+        <div id="videoSkipFeedback" class="hidden absolute inset-0 z-30 pointer-events-none flex items-center justify-center">
+          <div id="videoSkipFeedbackText" class="bg-black/75 border border-amber-400/50 text-amber-300 font-black text-sm px-4 py-2 rounded-full shadow-2xl">+10s</div>
+        </div>
+
+        <!-- Click & Gesture Shield -->
+        <div id="videoClickShield" class="video-click-shield"></div>
+
+        <!-- Moving Anti-Piracy Watermark -->
         <div id="videoDynamicWatermark" class="dynamic-watermark" style="top:14%;left:10%;">GURUKUL ONLINE</div>
       </div>
 
-      <!-- Custom Video Controls -->
-      <div class="custom-video-controls space-y-2">
+      <!-- Custom Modern Video Controls -->
+      <div id="playerControlsBar" class="custom-video-controls space-y-2">
         <div class="flex items-center gap-2.5">
           <span id="playerCurrentTime" class="text-[10px] font-mono text-slate-300 w-10">00:00</span>
           <input type="range" id="playerSeekSlider" min="0" max="100" value="0" oninput="seekCustomVideo(this.value)" class="video-progress-slider flex-1" />
           <span id="playerDurationTime" class="text-[10px] font-mono text-slate-300 w-10 text-right">00:00</span>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5">
             <button type="button" onclick="skipCustomVideo(-10)" class="bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg text-xs font-bold"><i class="fa-solid fa-rotate-left"></i> 10s</button>
             <button type="button" id="btnCustomPlayPause" onclick="toggleCustomVideoPlayPause()" class="bg-amber-400 text-slate-950 px-4 py-1.5 rounded-lg text-xs font-black shadow"><i class="fa-solid fa-play"></i></button>
             <button type="button" onclick="skipCustomVideo(10)" class="bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg text-xs font-bold">10s <i class="fa-solid fa-rotate-right"></i></button>
           </div>
-          <div class="flex items-center gap-2">
-            <select id="playerSpeedSelect" onchange="changeCustomVideoSpeed(this.value)" class="bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1 text-xs font-bold">
+          <div class="flex items-center gap-1.5">
+            <select id="playerQualitySelect" onchange="changeCustomVideoQuality(this.value)" class="bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1 text-[11px] font-bold" title="Video Quality">
+              <option value="default" selected>Auto HD</option>
+              <option value="hd1080">1080p</option>
+              <option value="hd720">720p</option>
+              <option value="large">480p</option>
+              <option value="medium">360p</option>
+            </select>
+            <select id="playerSpeedSelect" onchange="changeCustomVideoSpeed(this.value)" class="bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1 text-[11px] font-bold" title="Playback Speed">
               <option value="0.75">0.75x</option>
               <option value="1" selected>1.0x</option>
               <option value="1.25">1.25x</option>
@@ -597,13 +635,13 @@
               <option value="1.75">1.75x</option>
               <option value="2">2.0x</option>
             </select>
-            <button type="button" onclick="toggleCustomVideoFullscreen()" class="bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs font-bold"><i class="fa-solid fa-expand"></i></button>
+            <button type="button" id="btnCustomFullscreen" onclick="toggleCustomVideoFullscreen()" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-xs font-bold"><i class="fa-solid fa-expand"></i></button>
           </div>
         </div>
       </div>
 
       <!-- Live Class Chat Panel -->
-      <div id="videoLiveChatPanel" class="hidden bg-slate-950 border-t border-slate-800 p-3 space-y-2">
+       <div id="videoLiveChatPanel" class="hidden bg-slate-950 border-t border-slate-800 p-3 space-y-2">
         <div id="videoLiveChatMessages" class="h-40 overflow-y-auto custom-scroll space-y-1.5 text-xs pr-1"></div>
         <div class="flex gap-2">
           <input type="text" id="videoLiveChatInput" onkeydown="if(event.key==='Enter') sendLiveChatMessage()" placeholder="क्लास में अपना सवाल या कमेंट लिखें..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500" />
@@ -613,7 +651,7 @@
     </div>
   </div>
 
-  <!-- E. Protected PDF.js Canvas Viewer Modal (No Download / Moving Watermark) -->
+  <!-- E. Protected PDF.js Canvas Viewer Modal -->
   <div id="protectedPdfModal" class="hidden fixed inset-0 z-[92] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
     <div class="protected-media-zone bg-slate-900 text-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-700 modal-pop">
       <div class="px-4 py-2.5 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -680,8 +718,8 @@
     </div>
   </div>
 
-  <!-- I. 24x7 Helpline Modal -->
-  <div id="helplineModal" class="hidden fixed inset-0 z-[96] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <!-- I. 24x7 Helpline Modal (z-[99995] — Always opens ABOVE Chrome Lock Screen!) -->
+  <div id="helplineModal" class="hidden fixed inset-0 z-[99995] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl modal-pop">
       <div class="brand-gradient text-white p-4 text-center relative">
         <img src="https://gsssdhankoli.github.io/Logo.png/logo.png" class="w-12 h-12 mx-auto rounded-full bg-white p-0.5 border border-amber-400 mb-1.5" />
@@ -689,23 +727,23 @@
         <p class="text-[11px] text-indigo-200">Gurukul Senior Secondary School Dhankoli</p>
         <button type="button" onclick="closeModalById('helplineModal')" class="absolute top-3 right-3 w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <div class="p-4 space-y-3">
-        <div class="p-3.5 rounded-2xl bg-slate-50 border flex items-center justify-between">
+      <div class="p-4 space-y-3 text-slate-900">
+        <div class="p-3.5 rounded-2xl bg-slate-50 border flex items-center justify-between gap-2">
           <div>
             <p class="text-[11px] font-bold text-slate-500">हेल्पलाइन 1 (Payment & Course Help)</p>
             <p class="text-sm font-extrabold">+91 9772564359</p>
           </div>
-          <div class="flex gap-2">
+          <div class="flex gap-1.5 shrink-0">
             <a href="tel:9772564359" class="bg-indigo-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold">Call</a>
             <a href="https://wa.me/919772564359?text=Namaste%20Sir%2C%20mujhe%20GURUKUL%20ONLINE%20APP%20me%20help%20chahiye." target="_blank" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold">WhatsApp</a>
           </div>
         </div>
-        <div class="p-3.5 rounded-2xl bg-slate-50 border flex items-center justify-between">
+        <div class="p-3.5 rounded-2xl bg-slate-50 border flex items-center justify-between gap-2">
           <div>
             <p class="text-[11px] font-bold text-slate-500">हेल्पलाइन 2 (Book Store & General)</p>
             <p class="text-sm font-extrabold">+91 9887071127</p>
           </div>
-          <div class="flex gap-2">
+          <div class="flex gap-1.5 shrink-0">
             <a href="tel:9887071127" class="bg-indigo-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold">Call</a>
             <a href="https://wa.me/919887071127?text=Namaste%20Sir%2C%20mujhe%20GURUKUL%20ONLINE%20APP%20Book%20Store%20me%20help%20chahiye." target="_blank" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold">WhatsApp</a>
           </div>
@@ -714,14 +752,12 @@
     </div>
   </div>
 
-  <!-- Hidden Clean Print Container (For Payment Receipts & Book Invoices) -->
+  <!-- Hidden Clean Print Container -->
   <div id="pdfPrintWrapper" class="hidden">
     <div id="pdfPrintArea"></div>
   </div>
 
-  <!-- ========================================================= -->
-  <!-- 8. MODULAR APPLICATION SCRIPTS (EXACT LOAD ORDER)         -->
-  <!-- ========================================================= -->
+  <!-- MODULAR APPLICATION SCRIPTS -->
   <script src="./js/config.js"></script>
   <script src="./js/auth.js"></script>
   <script src="./js/courses.js"></script>
