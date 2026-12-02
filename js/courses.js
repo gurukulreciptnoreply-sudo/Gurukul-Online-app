@@ -1,5 +1,5 @@
 /* =====================================================================
-   GURUKUL ONLINE APP — COURSES, COUPONS, ZERO-PANIC UPI & CLASSROOM
+   GURUKUL ONLINE APP — COURSES, PRO COUPONS, ZERO-PANIC UPI & CLASSROOM
    File: js/courses.js
    ===================================================================== */
 
@@ -8,59 +8,100 @@ let activeCheckoutContext = null;
 let activeBatchCoupon = null;
 let activeClassroomData = { batchId: null, content: null, selectedSubject: "ALL" };
 let homeBannerAutoTimer = null;
+let classroomLiveTicker = null;
 
 // =========================================================
-// 1. HOME DASHBOARD, BANNERS & ZERO-PANIC PENDING BANNER
+// 1. HOME DASHBOARD, FIXED AUTO-SWIPE BANNERS & PENDING ALERT
 // =========================================================
 function renderHomeBanners() {
   const track = document.getElementById("homeBannerTrack");
+  const dotsWrap = document.getElementById("homeBannerDots");
   if (!track) return;
 
-  const customBanners = (APP_STATE.publicSettings && APP_STATE.publicSettings.banners) || [];
-  if (customBanners.length > 0) {
-    track.innerHTML = customBanners.map((b) => `
-      <div class="banner-slide hero-gradient text-white shadow-lg cursor-pointer" onclick="${b.batchId ? `openBatchDetailModal('${escapeHtml(b.batchId)}')` : `switchStudentTab('batches')`}">
-        ${b.imageUrl
-          ? `<img src="${escapeHtml(b.imageUrl)}" alt="${escapeHtml(b.title || 'Offer')}" class="w-full h-40 sm:h-52 object-cover" />`
-          : `<div class="p-5 sm:p-6 space-y-1.5">
-              <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">${escapeHtml(b.badge || "SPECIAL OFFER")}</span>
-              <h3 class="text-lg sm:text-2xl font-extrabold">${escapeHtml(b.title || "GURUKUL ONLINE APP")}</h3>
-              <p class="text-xs text-indigo-100">${escapeHtml(b.subtitle || "")}</p>
-            </div>`
-        }
-      </div>
-    `).join("");
-  } else {
-    track.innerHTML = `
-      <div class="banner-slide hero-gradient text-white p-5 sm:p-6 shadow-xl">
-        <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">New Batches Live</span>
-        <h2 class="text-lg sm:text-2xl font-extrabold mt-2">सपनों की तैयारी, गुरुकुल के साथ!</h2>
-        <p class="text-xs text-indigo-100 mt-1 max-w-md">Class 6th–12th, Rajasthan CET, RRB, SSC व सभी प्रतियोगी परीक्षाओं के Live/Recorded बैच, नोट्स और टेस्ट सीरीज।</p>
-        <button type="button" onclick="switchStudentTab('batches')" class="mt-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-4 py-2 rounded-xl text-xs shadow">
-          बैच एक्सप्लोर करें <i class="fa-solid fa-arrow-right ml-1"></i>
-        </button>
-      </div>
-      <div class="banner-slide emerald-gradient text-white p-5 sm:p-6 shadow-xl">
-        <span class="bg-white text-emerald-800 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">Official Book Store</span>
-        <h2 class="text-lg sm:text-2xl font-extrabold mt-2">प्रिंटेड नोट्स व गाइड्स सीधे घर मंगाएं</h2>
-        <p class="text-xs text-emerald-100 mt-1 max-w-md">100% सुरक्षित ऑनलाइन UPI पेमेंट (0% फीस) के साथ फास्ट होम डिलीवरी और लाइव ऑर्डर ट्रैकिंग।</p>
-        <button type="button" onclick="switchStudentTab('bookstore')" class="mt-3 bg-white text-emerald-800 font-extrabold px-4 py-2 rounded-xl text-xs shadow">
-          बुक स्टोर खोलें <i class="fa-solid fa-store ml-1"></i>
-        </button>
+  const customBanners = ((APP_STATE.publicSettings && APP_STATE.publicSettings.banners) || []).filter(Boolean);
+
+  const defaultWelcomeSlide = `
+    <div class="banner-slide hero-gradient text-white p-5 sm:p-6 shadow-xl">
+      <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">New Batches Live</span>
+      <h2 class="text-lg sm:text-2xl font-extrabold mt-2">सपनों की तैयारी, गुरुकुल के साथ!</h2>
+      <p class="text-xs text-indigo-100 mt-1 max-w-md">Class 5th–12th, Rajasthan CET, RRB, SSC व सभी प्रतियोगी परीक्षाओं के Live/Recorded बैच, नोट्स और टेस्ट सीरीज।</p>
+      <button type="button" onclick="switchStudentTab('batches')" class="mt-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-4 py-2 rounded-xl text-xs shadow">
+        बैच एक्सप्लोर करें <i class="fa-solid fa-arrow-right ml-1"></i>
+      </button>
+    </div>
+  `;
+
+  const defaultStoreSlide = `
+    <div class="banner-slide emerald-gradient text-white p-5 sm:p-6 shadow-xl">
+      <span class="bg-white text-emerald-800 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">Official Book Store</span>
+      <h2 class="text-lg sm:text-2xl font-extrabold mt-2">प्रिंटेड नोट्स व गाइड्स सीधे घर मंगाएं</h2>
+      <p class="text-xs text-emerald-100 mt-1 max-w-md">100% सुरक्षित ऑनलाइन UPI पेमेंट (0% फीस) के साथ फास्ट होम डिलीवरी और लाइव ऑर्डर ट्रैकिंग।</p>
+      <button type="button" onclick="switchStudentTab('bookstore')" class="mt-3 bg-white text-emerald-800 font-extrabold px-4 py-2 rounded-xl text-xs shadow">
+        बुक स्टोर खोलें <i class="fa-solid fa-store ml-1"></i>
+      </button>
+    </div>
+  `;
+
+  const buildCustomSlideHTML = (b) => {
+    const imgUrl = normalizeDirectImageUrl(b.imageUrl || "");
+    const clickAttr = b.batchId ? `openBatchDetailModal('${escapeHtml(b.batchId)}')` : `switchStudentTab('batches')`;
+    if (imgUrl) {
+      return `
+        <div class="banner-slide hero-gradient text-white shadow-lg cursor-pointer relative bg-slate-900" onclick="${clickAttr}">
+          <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(b.title || "Offer")}" class="w-full h-44 sm:h-56 object-cover block" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+          <div class="hidden p-5 sm:p-6 space-y-1.5">
+            <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">${escapeHtml(b.badge || "SPECIAL OFFER")}</span>
+            <h3 class="text-lg sm:text-2xl font-extrabold">${escapeHtml(b.title || "GURUKUL ONLINE APP")}</h3>
+          </div>
+          ${b.title ? `<div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 py-2 text-xs font-extrabold text-white truncate">${escapeHtml(b.title)}</div>` : ""}
+        </div>
+      `;
+    }
+    return `
+      <div class="banner-slide hero-gradient text-white p-5 sm:p-6 shadow-xl cursor-pointer space-y-1.5" onclick="${clickAttr}">
+        <span class="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase">${escapeHtml(b.badge || "SPECIAL OFFER")}</span>
+        <h3 class="text-lg sm:text-2xl font-extrabold">${escapeHtml(b.title || "GURUKUL ONLINE APP")}</h3>
+        <p class="text-xs text-indigo-100">${escapeHtml(b.subtitle || "")}</p>
       </div>
     `;
+  };
+
+  if (customBanners.length >= 2) {
+    track.innerHTML = customBanners.map(buildCustomSlideHTML).join("");
+  } else if (customBanners.length === 1) {
+    // 1 पोस्टर डालने पर भी ऑटो-स्वाइप चलता रहे, इसलिए साथ में 1 ऑफिशियल कार्ड रखें
+    track.innerHTML = buildCustomSlideHTML(customBanners[0]) + defaultStoreSlide;
+  } else {
+    track.innerHTML = defaultWelcomeSlide + defaultStoreSlide;
   }
 
-  // Auto-slide every 5 seconds
-  if (homeBannerAutoTimer) clearInterval(homeBannerAutoTimer);
   const slidesCount = track.children.length;
+  let curSlide = 0;
+
+  const updateDots = (idx) => {
+    if (!dotsWrap) return;
+    dotsWrap.innerHTML = Array.from({ length: slidesCount }, (_, i) => `
+      <span class="h-1.5 rounded-full transition-all ${i === idx ? "w-5 bg-indigo-600" : "w-1.5 bg-slate-300"}"></span>
+    `).join("");
+  };
+  updateDots(0);
+
+  if (homeBannerAutoTimer) clearInterval(homeBannerAutoTimer);
   if (slidesCount > 1) {
-    let curSlide = 0;
+    let isTouching = false;
+    track.ontouchstart = () => { isTouching = true; };
+    track.ontouchend = () => { setTimeout(() => { isTouching = false; }, 1200); };
+
     homeBannerAutoTimer = setInterval(() => {
-      if (APP_STATE.activeTab !== "home") return;
+      if (APP_STATE.activeTab !== "home" || isTouching || !track.children.length) return;
       curSlide = (curSlide + 1) % slidesCount;
-      track.scrollTo({ left: curSlide * track.clientWidth, behavior: "smooth" });
-    }, 5000);
+      const targetEl = track.children[curSlide];
+      if (targetEl) {
+        const leftPos = Math.max(0, targetEl.offsetLeft - track.offsetLeft);
+        track.scrollTo({ left: leftPos, behavior: "smooth" });
+        updateDots(curSlide);
+      }
+    }, 4500);
   }
 }
 
@@ -144,7 +185,7 @@ function renderHomeDashboard() {
             <div class="min-w-0">
               <span class="bg-emerald-100 text-emerald-800 text-[9px] font-black px-2 py-0.5 rounded-full">FREE CBT TEST</span>
               <h4 class="font-extrabold text-xs sm:text-sm mt-1 truncate">${escapeHtml(t.title)}</h4>
-              <p class="text-[11px] text-slate-500">${(t.questions || []).length} सवाल • ${t.duration || 30} मिनट • +${t.plusMark || 4}/-${t.minusMark || 1}</p>
+              <p class="text-[11px] text-slate-500">${(t.questions || []).length} सवाल • ${t.duration || 30} मिनट • +${t.plusMark || 4}/-${t.minusMark ?? 1}</p>
             </div>
             <button type="button" onclick="openCBTTestOverview('${escapeHtml(t.testId)}')" class="bg-pink-600 hover:bg-pink-700 text-white font-extrabold px-3.5 py-2 rounded-xl text-xs shrink-0 shadow">टेस्ट दें</button>
           </div>
@@ -181,13 +222,14 @@ function buildBatchCardHTML(b) {
   const price = b.isFree ? 0 : Number(b.offerPrice || b.price || 0);
   const mrp = Number(b.mrp || price);
   const discountPct = !b.isFree && mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
+  const thumb = normalizeDirectImageUrl(b.thumbnail || "");
 
   return `
     <div class="ed-card ed-card-hover rounded-2xl overflow-hidden flex flex-col justify-between">
       <div>
         <div class="relative h-36 bg-slate-900 overflow-hidden cursor-pointer" onclick="openBatchDetailModal('${escapeHtml(b.batchId)}')">
-          ${b.thumbnail
-            ? `<img src="${escapeHtml(b.thumbnail)}" alt="${escapeHtml(b.title)}" class="w-full h-full object-cover" />`
+          ${thumb
+            ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(b.title)}" class="w-full h-full object-cover" />`
             : `<div class="w-full h-full hero-gradient flex flex-col items-center justify-center p-4 text-center text-white">
                 <i class="fa-solid fa-graduation-cap text-3xl text-amber-300 mb-1.5"></i>
                 <span class="text-xs font-extrabold line-clamp-2">${escapeHtml(b.title)}</span>
@@ -317,7 +359,7 @@ function renderMyEnrolledBatches() {
 }
 
 // =========================================================
-// 3. BATCH DETAILS MODAL, DEMO VIDEO & COUPON CODE ENGINE
+// 3. BATCH DETAILS MODAL, DEMO VIDEO & PRO COUPON ENGINE
 // =========================================================
 function openBatchDetailModal(batchId) {
   const b = APP_STATE.batches[batchId];
@@ -328,13 +370,14 @@ function openBatchDetailModal(batchId) {
   const pendingOrd = !enrolled ? getPendingOrderForBatch(batchId) : null;
   const basePrice = b.isFree ? 0 : Number(b.offerPrice || b.price || 0);
   const mrp = Number(b.mrp || basePrice);
+  const thumb = normalizeDirectImageUrl(b.thumbnail || "");
   const features = (b.features || "Live & Recorded HD Classes\nProtected PDF Notes & eBooks\nChapter-wise DPP Homework\nOnline CBT Test Series\nDirect Teacher Doubt Support").split("\n").filter(Boolean);
 
   document.getElementById("batchDetailModalTitle").textContent = b.title;
   document.getElementById("batchDetailModalBody").innerHTML = `
     <div class="rounded-2xl overflow-hidden border border-slate-200">
-      ${b.thumbnail
-        ? `<img src="${escapeHtml(b.thumbnail)}" class="w-full h-44 object-cover" />`
+      ${thumb
+        ? `<img src="${escapeHtml(thumb)}" class="w-full h-44 object-cover" />`
         : `<div class="hero-gradient text-white p-6 text-center"><i class="fa-solid fa-graduation-cap text-4xl text-amber-300"></i><h3 class="text-lg font-extrabold mt-2">${escapeHtml(b.title)}</h3></div>`
       }
     </div>
@@ -396,38 +439,40 @@ function openBatchDetailModal(batchId) {
 
 async function applyCourseCouponCode(batchId) {
   const b = APP_STATE.batches[batchId];
-  const code = (document.getElementById("batchCouponInput")?.value || "").trim().toUpperCase();
+  const code = (document.getElementById("batchCouponInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const msgEl = document.getElementById("batchCouponStatusMsg");
   if (!b || !code) return;
 
+  const basePrice = Number(b.offerPrice || b.price || 0);
   const snap = await db.ref(`coupons/${code}`).once("value");
   const c = snap.val();
-  if (!c || !c.active) {
+
+  const res = evaluateCouponForOrder(c, {
+    orderType: "COURSE",
+    itemId: batchId,
+    subtotal: basePrice,
+    shippingTotal: 0
+  });
+
+  if (!res.valid) {
     activeBatchCoupon = null;
-    msgEl.className = "text-[11px] font-bold text-rose-600";
-    msgEl.textContent = "❌ यह कूपन कोड अमान्य या एक्सपायर हो चुका है।";
-    document.getElementById("batchModalFinalPrice").textContent = formatCurrency(b.offerPrice || b.price || 0);
+    if (msgEl) {
+      msgEl.className = "text-[11px] font-bold text-rose-600";
+      msgEl.textContent = `❌ ${res.reason}`;
+    }
+    const priceEl = document.getElementById("batchModalFinalPrice");
+    if (priceEl) priceEl.textContent = formatCurrency(basePrice);
     return;
   }
 
-  if (c.expiresAt && Number(c.expiresAt) < Date.now()) {
-    activeBatchCoupon = null;
-    msgEl.className = "text-[11px] font-bold text-rose-600";
-    msgEl.textContent = "❌ इस कूपन कोड की समय-सीमा समाप्त हो गई है।";
-    return;
+  activeBatchCoupon = { code: res.code, discountAmount: res.discountAmount, finalPrice: res.finalAmount };
+  if (msgEl) {
+    msgEl.className = "text-[11px] font-extrabold text-emerald-700";
+    msgEl.textContent = `✅ कूपन '${res.code}' लागू हुआ (${res.label})! कुल बचत: ${formatCurrency(res.discountAmount)}`;
   }
-
-  const basePrice = Number(b.offerPrice || b.price || 0);
-  const discAmt = c.discountType === "FLAT"
-    ? Math.min(basePrice, Number(c.discountValue) || 0)
-    : Math.round((basePrice * (Number(c.discountValue) || 0)) / 100);
-  const finalPrice = Math.max(1, basePrice - discAmt);
-
-  activeBatchCoupon = { code, discountAmount: discAmt, finalPrice };
-  msgEl.className = "text-[11px] font-extrabold text-emerald-700";
-  msgEl.textContent = `✅ कूपन '${code}' लागू हुआ! आपको ${formatCurrency(discAmt)} की छूट मिली।`;
-  document.getElementById("batchModalFinalPrice").textContent = formatCurrency(finalPrice);
-  showToast(`कूपन ${code} लागू हो गया!`, "SUCCESS");
+  const priceEl = document.getElementById("batchModalFinalPrice");
+  if (priceEl) priceEl.textContent = formatCurrency(res.finalAmount);
+  showToast(`कूपन ${res.code} लागू हो गया!`, "SUCCESS");
 }
 
 async function enrollInFreeBatch(batchId) {
@@ -486,7 +531,6 @@ function openUnifiedUpiCheckout(payload) {
     : `सुरक्षित UPI पेमेंट — ${formatCurrency(payload.finalAmount)}`;
 
   document.getElementById("upiCheckoutModalBody").innerHTML = `
-    <!-- Order Summary Card -->
     <div class="p-3.5 rounded-2xl bg-slate-50 border space-y-1 text-xs">
       <div class="flex justify-between font-bold text-slate-500">
         <span>Order ID: <strong class="text-slate-900">${escapeHtml(orderId)}</strong></span>
@@ -499,12 +543,9 @@ function openUnifiedUpiCheckout(payload) {
       </div>
     </div>
 
-    <!-- Step 1: 1-Tap UPI App OR Scan Dynamic QR -->
     <div class="p-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 space-y-3 text-center">
       <div class="text-xs font-extrabold text-indigo-950">स्टेप 1: नीचे बटन से पेमेंट करें या QR कोड स्कैन करें</div>
-
       <img src="${qrImg}" alt="UPI QR" class="w-48 h-48 mx-auto rounded-2xl border-4 border-white shadow-lg bg-white p-1" />
-
       <div class="bg-white p-2.5 rounded-xl border text-xs space-y-1">
         <div class="text-[10px] font-bold text-slate-500">ऑफिशियल पेमेंट अकाउंट (ध्यान से नाम मिलाएं):</div>
         <div class="font-extrabold text-slate-900">${escapeHtml(pay.accountHolder)}</div>
@@ -518,11 +559,10 @@ function openUnifiedUpiCheckout(payload) {
         <i class="fa-solid fa-mobile-screen-button"></i> PhonePe / GPay / Paytm से 1-Tap पेमेंट करें
       </a>
       <p class="text-[10px] text-slate-500 leading-snug">
-        यदि किसी UPI ऐप में डायरेक्ट बटन न खुले, तो ऊपर दिया गया <strong>QR कोड स्कैन</strong> करें या <strong>UPI ID कॉपी</strong> करके ठीक <strong>${formatCurrency(payload.finalAmount)}</strong> भेजें।
+        यदि डायरेक्ट बटन न खुले, तो ऊपर दिया गया <strong>QR कोड स्कैन</strong> करें या <strong>UPI ID कॉपी</strong> करके ठीक <strong>${formatCurrency(payload.finalAmount)}</strong> भेजें।
       </p>
     </div>
 
-    <!-- Step 2: Enter 12-Digit UTR & Optional Screenshot -->
     <div class="p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/40 space-y-3">
       <div class="text-xs font-extrabold text-emerald-950">स्टेप 2: पेमेंट पूरा होने के बाद 12-अंकों का UTR / Ref No. डालें</div>
       <div>
@@ -534,7 +574,6 @@ function openUnifiedUpiCheckout(payload) {
         <input type="file" id="checkoutProofFile" accept="image/*" class="ed-input w-full px-3 py-1.5 rounded-xl text-xs bg-white" />
       </div>
 
-      <!-- Zero-Panic Reassurance Badge -->
       <div class="bg-white p-2.5 rounded-xl border border-emerald-200 text-[11px] text-slate-700 font-semibold leading-relaxed">
         <i class="fa-solid fa-shield-heart text-emerald-600 mr-1"></i>
         <strong>घबराएं नहीं (100% सुरक्षित):</strong> सबमिट करते ही आपको तुरंत <strong>Provisional Receipt PDF</strong> और <strong>Email प्रूफ</strong> मिल जाएगा। एडमिन 15–30 मिनट में UTR मिलाकर आपका ${payload.orderType === "BOOK" ? "बुक ऑर्डर कन्फर्म" : "कोर्स तुरंत चालू"} कर देंगे।
@@ -560,9 +599,21 @@ function copyLiveUpiId(upiId) {
 async function submitUpiPaymentOrder() {
   if (!activeCheckoutContext || !APP_STATE.currentUser) return;
 
-  const utr = (document.getElementById("checkoutUtrInput")?.value || "").trim().replace(/\s+/g, "");
+  const utr = (document.getElementById("checkoutUtrInput")?.value || "").trim().replace(/\s+/g, "").toUpperCase();
   if (!utr || utr.length < 10) {
     return showAppAlert("कृपया PhonePe/GPay/Paytm की रसीद से सही 12-अंकों का UTR / UPI Ref नंबर दर्ज करें।", "सही UTR आवश्यक", "DANGER");
+  }
+
+  // Prevent student from accidentally reusing their own old UTR on a different order
+  const dupSelfOrder = Object.values(APP_STATE.orders || {}).find(
+    (o) => o && o.orderId !== activeCheckoutContext.orderId && String(o.utrNumber || "").trim().toUpperCase() === utr
+  );
+  if (dupSelfOrder) {
+    return showAppAlert(
+      `यह UTR नंबर (${utr}) पहले ही आपके दूसरे ऑर्डर (${dupSelfOrder.orderId}) में इस्तेमाल हो चुका है। कृपया नए पेमेंट का सही UTR नंबर डालें।`,
+      "डुप्लीकेट UTR चेतावनी",
+      "DANGER"
+    );
   }
 
   const btn = document.getElementById("btnSubmitUpiPayment");
@@ -573,7 +624,7 @@ async function submitUpiPaymentOrder() {
     let proofBase64 = "";
     const fileInput = document.getElementById("checkoutProofFile");
     if (fileInput && fileInput.files && fileInput.files[0]) {
-      proofBase64 = await compressImageToBase64(fileInput.files[0], 640, 0.68);
+      proofBase64 = await compressImageToBase64(fileInput.files[0], 600, 0.62);
     }
 
     const uid = APP_STATE.currentUser.uid;
@@ -611,14 +662,12 @@ async function submitUpiPaymentOrder() {
     await db.ref(`orders/${uid}/${ctx.orderId}`).set(orderRecord);
     APP_STATE.orders[ctx.orderId] = orderRecord;
 
-    // Clear Book Cart if this was a Book Store purchase
     if (ctx.orderType === "BOOK" && !ctx.existingOrderId) {
       APP_STATE.cart = [];
       localStorage.setItem("GURUKUL_BOOK_CART", "[]");
       updateHeaderCartBadges();
     }
 
-    // Send Automatic Official Confirmation Email (Zero-Panic Proof)
     if (orderRecord.studentEmail) {
       sendAppEmail({
         to: orderRecord.studentEmail,
@@ -667,7 +716,6 @@ function showZeroPanicSuccessScreen(ord) {
         <p class="text-xs text-slate-600 mt-1">आपकी ईमेल पर कन्फर्मेशन प्रूफ भेज दिया गया है। एडमिन UTR चेक करके 15–30 मिनट में इसे एक्टिवेट कर देंगे।</p>
       </div>
 
-      <!-- Live Zero-Panic Stepper -->
       <div class="bg-slate-50 p-3.5 rounded-2xl border text-left space-y-2 text-xs">
         <div class="flex items-center gap-2.5 text-emerald-700 font-extrabold">
           <i class="fa-solid fa-circle-check"></i> 1. Payment & UTR Submitted (${escapeHtml(ord.utrNumber)})
@@ -717,7 +765,7 @@ function openUtrCorrectionModal(orderId) {
 }
 
 // =========================================================
-// 5. STUDENT ORDERS & ZERO-PANIC TRACKER + RECEIPT PDF
+// 5. STUDENT ORDERS & ZERO-PANIC TRACKER
 // =========================================================
 function renderStudentOrdersTracker() {
   const box = document.getElementById("myOrdersTrackerBox");
@@ -739,7 +787,6 @@ function renderStudentOrdersTracker() {
     const st = statusMap[o.status] || statusMap.PENDING_VERIFICATION;
     const waMsg = `Namaste Sir, Help regarding Order ID: ${o.orderId}, UTR: ${o.utrNumber}, Amount: Rs.${o.finalAmount} (${o.title}).`;
 
-    // Book delivery progress tracker
     let bookProgressHtml = "";
     if (o.orderType === "BOOK" && o.status === "APPROVED") {
       const stages = ["PLACED", "PACKED", "SHIPPED", "DELIVERED"];
@@ -789,129 +836,13 @@ function renderStudentOrdersTracker() {
   }).join("");
 }
 
+// Placeholder (Upgraded automatically by Zero-Blank Direct-Canvas PDF Engine in admin.js)
 async function generateOrderReceiptPDF(orderId, overrideOrderObj = null) {
-  const ord = overrideOrderObj || APP_STATE.orders[orderId];
-  if (!ord) return showToast("ऑर्डर विवरण नहीं मिला।", "DANGER");
-
-  const wrap = document.getElementById("pdfPrintWrapper");
-  const area = document.getElementById("pdfPrintArea");
-  wrap.classList.remove("hidden");
-
-  const isApproved = ord.status === "APPROVED";
-  const badgeText = isApproved
-    ? (ord.orderType === "BOOK" ? "OFFICIAL TAX INVOICE & ORDER SLIP" : "OFFICIAL COURSE PAYMENT RECEIPT")
-    : "PROVISIONAL PAYMENT RECEIPT (VERIFICATION IN PROGRESS)";
-
-  const qr = buildQrImageUrl(`GURUKUL-ONLINE|${ord.orderId}|UTR:${ord.utrNumber}|AMT:${ord.finalAmount}|STATUS:${ord.status}`, 100);
-
-  const itemsHtml = ord.orderType === "BOOK" && Array.isArray(ord.items)
-    ? ord.items.map((it, idx) => `
-        <tr>
-          <td style="border:1px solid #cbd5e1;padding:7px;text-align:center;">${idx + 1}</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;">${escapeHtml(it.title)}</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;text-align:center;">${it.qty}</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;font-weight:bold;">${formatCurrency(it.price * it.qty)}</td>
-        </tr>
-      `).join("")
-    : `
-        <tr>
-          <td style="border:1px solid #cbd5e1;padding:7px;text-align:center;">1</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;">${escapeHtml(ord.title)} (${ord.validityDays || 365} Days Access)</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;text-align:center;">1</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;font-weight:bold;">${formatCurrency(ord.originalPrice)}</td>
-        </tr>
-      `;
-
-  area.innerHTML = `
-    <div style="border:3px solid #312e81;padding:22px;background:#ffffff;font-family:Arial,sans-serif;box-sizing:border-box;">
-      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #312e81;padding-bottom:12px;">
-        <img src="${APP_CONFIG.logoUrl}" crossorigin="anonymous" style="width:70px;height:70px;object-fit:contain;" />
-        <div style="text-align:center;flex:1;padding:0 10px;">
-          <h1 style="margin:0;font-size:21px;color:#312e81;font-weight:900;">${APP_CONFIG.appName}</h1>
-          <p style="margin:3px 0;font-size:11px;font-weight:bold;color:#1e293b;">${APP_CONFIG.schoolName}</p>
-          <p style="margin:2px 0;font-size:10.5px;color:#475569;">${APP_CONFIG.address} | Helpline: ${APP_CONFIG.helplines.join(", ")}</p>
-          <span style="display:inline-block;margin-top:6px;background:${isApproved ? "#059669" : "#d97706"};color:#ffffff;padding:4px 14px;border-radius:12px;font-size:10.5px;font-weight:bold;">
-            ${badgeText}
-          </span>
-        </div>
-        <img src="${qr}" crossorigin="anonymous" style="width:72px;height:72px;" />
-      </div>
-
-      <table style="width:100%;border-collapse:collapse;font-size:12px;margin:14px 0;">
-        <tr>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;width:22%;background:#f8fafc;">Order ID</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:900;color:#312e81;width:28%;">${escapeHtml(ord.orderId)}</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;width:22%;background:#f8fafc;">Date & Time</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;width:28%;">${formatDateTime(ord.createdAt)}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;background:#f8fafc;">Student Name</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;">${escapeHtml(ord.studentName)}</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;background:#f8fafc;">Student ID / Mobile</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;">${escapeHtml(ord.studentCode || "-")} | ${escapeHtml(ord.studentPhone || "-")}</td>
-        </tr>
-        <tr>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;background:#f8fafc;">UPI UTR / Ref No.</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:900;color:#059669;">${escapeHtml(ord.utrNumber)}</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;background:#f8fafc;">Payment Status</td>
-          <td style="border:1px solid #cbd5e1;padding:7px;font-weight:bold;color:${isApproved ? "#059669" : "#b45309"};">${escapeHtml(ord.status)}</td>
-        </tr>
-      </table>
-
-      ${ord.shippingAddress ? `
-        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:11.5px;margin-bottom:12px;">
-          <strong>Delivery Address:</strong> ${escapeHtml(ord.shippingAddress.fullName)} (${escapeHtml(ord.shippingAddress.phone)}) —
-          ${escapeHtml(ord.shippingAddress.addressLine)}, ${escapeHtml(ord.shippingAddress.city)}, ${escapeHtml(ord.shippingAddress.state)} - <strong>${escapeHtml(ord.shippingAddress.pincode)}</strong>
-        </div>
-      ` : ""}
-
-      <table style="width:100%;border-collapse:collapse;font-size:12px;">
-        <thead style="background:#0f172a;color:#ffffff;">
-          <tr>
-            <th style="border:1px solid #334155;padding:7px;width:10%;">#</th>
-            <th style="border:1px solid #334155;padding:7px;text-align:left;">Description</th>
-            <th style="border:1px solid #334155;padding:7px;width:12%;">Qty</th>
-            <th style="border:1px solid #334155;padding:7px;text-align:right;width:22%;">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${itemsHtml}
-          ${ord.discountAmount > 0 ? `
-            <tr>
-              <td colspan="3" style="border:1px solid #cbd5e1;padding:7px;text-align:right;font-weight:bold;color:#059669;">Coupon Discount (${escapeHtml(ord.couponCode || "OFFER")})</td>
-              <td style="border:1px solid #cbd5e1;padding:7px;text-align:right;font-weight:bold;color:#059669;">- ${formatCurrency(ord.discountAmount)}</td>
-            </tr>
-          ` : ""}
-          <tr style="background:#eef2ff;">
-            <td colspan="3" style="border:1px solid #cbd5e1;padding:9px;text-align:right;font-weight:900;font-size:13px;">Net Paid Amount (Online UPI)</td>
-            <td style="border:1px solid #cbd5e1;padding:9px;text-align:right;font-weight:900;font-size:15px;color:#312e81;">${formatCurrency(ord.finalAmount)}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:42px;font-size:11px;">
-        <div style="color:#475569;font-weight:bold;">
-          ● Digital Computer Generated Receipt — Valid Official Proof.<br/>
-          ● Paid To UPI: ${escapeHtml(ord.paidToUpi || getLivePaymentConfig().upiId)}
-        </div>
-        <div style="text-align:center;">
-          <div style="font-family:cursive;font-size:20px;color:#312e81;font-weight:bold;border-bottom:1px solid #000;padding:0 16px;">Gurukul Online</div>
-          <div style="font-weight:bold;margin-top:3px;">Authorized Signatory</div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  try {
-    const opt = getSafePdfOptions(`Receipt_${ord.orderId}.pdf`, 920);
-    await html2pdf().set(opt).from(area).save();
-  } finally {
-    wrap.classList.add("hidden");
-  }
+  showToast("PDF इंजन लोड हो रहा है...", "INFO");
 }
 
 // =========================================================
-// 6. SMART BATCH CLASSROOM (PROTECTED VIDEOS, NOTES, eBOOKS & DPP)
+// 6. SMART BATCH CLASSROOM + LIVE SCHEDULE COUNTDOWN
 // =========================================================
 async function openBatchClassroom(batchId) {
   const b = APP_STATE.batches[batchId];
@@ -948,12 +879,14 @@ async function openBatchClassroom(batchId) {
 }
 
 function renderBatchClassroomContent() {
+  if (classroomLiveTicker) { clearInterval(classroomLiveTicker); classroomLiveTicker = null; }
   const { batchId, content, selectedSubject } = activeClassroomData;
   const body = document.getElementById("classroomBody");
   if (!body) return;
 
   const rawItems = Object.values((content && content.items) || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const batchTests = Object.values(APP_STATE.tests || {}).filter((t) => t && t.status === "ACTIVE" && t.batchId === batchId);
+  const scheduledLive = rawItems.filter((it) => it && it.type === "LIVE" && it.scheduledAt && Number(it.scheduledAt) > Date.now());
 
   const subjectsSet = new Set(["ALL"]);
   rawItems.forEach((it) => { if (it.subject) subjectsSet.add(it.subject); });
@@ -963,7 +896,6 @@ function renderBatchClassroomContent() {
     ? rawItems
     : rawItems.filter((it) => it.subject === selectedSubject);
 
-  // Group by Chapter
   const chaptersMap = {};
   filteredItems.forEach((it) => {
     const ch = it.chapter || "General / All Chapters";
@@ -972,15 +904,21 @@ function renderBatchClassroomContent() {
   });
 
   const typeBadge = {
-    LIVE: { label: "🔴 LIVE CLASS", cls: "bg-rose-100 text-rose-700", icon: "fa-tower-broadcast" },
-    VIDEO: { label: "🎥 RECORDED", cls: "bg-indigo-100 text-indigo-700", icon: "fa-circle-play" },
-    NOTES: { label: "📄 NOTES PDF", cls: "bg-emerald-100 text-emerald-700", icon: "fa-file-pdf" },
-    EBOOK: { label: "📚 eBOOK", cls: "bg-amber-100 text-amber-800", icon: "fa-book-open" },
-    DPP: { label: "📝 DPP / HW", cls: "bg-violet-100 text-violet-700", icon: "fa-pen-ruler" }
+    LIVE: { label: "🔴 LIVE CLASS", cls: "bg-rose-100 text-rose-700" },
+    VIDEO: { label: "🎥 RECORDED", cls: "bg-indigo-100 text-indigo-700" },
+    NOTES: { label: "📄 NOTES PDF", cls: "bg-emerald-100 text-emerald-700" },
+    EBOOK: { label: "📚 eBOOK", cls: "bg-amber-100 text-amber-800" },
+    DPP: { label: "📝 DPP / HW", cls: "bg-violet-100 text-violet-700" }
   };
 
   body.innerHTML = `
-    <!-- Subject Filter Pills -->
+    ${scheduledLive.length ? `
+      <div class="bg-rose-50 border-2 border-rose-300 p-3.5 rounded-2xl space-y-2">
+        <div class="text-xs font-extrabold text-rose-800"><i class="fa-solid fa-tower-broadcast animate-pulse mr-1.5"></i> आगामी शेड्यूल्ड Live Classes (${scheduledLive.length})</div>
+        <div id="liveScheduleCardsBox" class="space-y-2"></div>
+      </div>
+    ` : ""}
+
     <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
       ${subjects.map((sub) => `
         <button type="button" onclick="setClassroomSubjectFilter('${escapeHtml(sub)}')" class="category-chip ${selectedSubject === sub ? "active" : ""} px-3.5 py-1.5 rounded-xl text-xs font-extrabold">
@@ -1025,7 +963,7 @@ function renderBatchClassroomContent() {
                         <span class="text-[10px] font-bold text-slate-500">${escapeHtml(it.subject || "")}</span>
                       </div>
                       <h5 class="font-extrabold text-sm text-slate-900 mt-1">${escapeHtml(it.title)}</h5>
-                      ${it.description ? `<p class="text-[11px] text-slate-500">${escapeHtml(it.description)}</p>` : ""}
+                      ${it.scheduledAt ? `<div class="text-[10px] font-bold text-rose-700 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${formatDateTime(it.scheduledAt)}</div>` : ""}
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                       ${isVideo
@@ -1043,6 +981,39 @@ function renderBatchClassroomContent() {
       : `<div class="p-8 bg-slate-50 rounded-2xl text-center text-xs font-bold text-slate-400">इस बैच में अभी कोई क्लास या नोट्स अपलोड नहीं हुए हैं।</div>`
     }
   `;
+
+  if (scheduledLive.length) {
+    const updateCountdowns = () => {
+      const box = document.getElementById("liveScheduleCardsBox");
+      if (!box) { clearInterval(classroomLiveTicker); classroomLiveTicker = null; return; }
+      const now = Date.now();
+      box.innerHTML = scheduledLive.map((it) => {
+        const diff = Number(it.scheduledAt) - now;
+        if (diff <= 0) {
+          return `
+            <div class="bg-white p-2.5 rounded-xl border border-emerald-300 flex items-center justify-between gap-2 text-xs">
+              <div><span class="bg-rose-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full">🔴 LIVE NOW</span> <strong class="ml-1">${escapeHtml(it.title)}</strong></div>
+              <button type="button" onclick="openClassroomLectureItem('${escapeHtml(it.itemId)}')" class="bg-rose-600 text-white font-extrabold px-3 py-1.5 rounded-lg text-[11px]">Join Live</button>
+            </div>
+          `;
+        }
+        const hrs = Math.floor(diff / 3600000);
+        const mins = Math.floor((diff % 3600000) / 60000);
+        const secs = Math.floor((diff % 60000) / 1000);
+        return `
+          <div class="bg-white p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="font-extrabold text-slate-900">${escapeHtml(it.title)}</div>
+              <div class="text-[10px] font-bold text-slate-500">समय: ${formatDateTime(it.scheduledAt)}</div>
+            </div>
+            <span class="bg-slate-900 text-amber-300 font-mono font-extrabold px-2.5 py-1 rounded-lg text-[11px]">⏳ ${String(hrs).padStart(2, "0")}h : ${String(mins).padStart(2, "0")}m : ${String(secs).padStart(2, "0")}s</span>
+          </div>
+        `;
+      }).join("");
+    };
+    updateCountdowns();
+    classroomLiveTicker = setInterval(updateCountdowns, 1000);
+  }
 }
 
 function setClassroomSubjectFilter(sub) {
@@ -1068,4 +1039,4 @@ function openClassroomPdfItem(itemId) {
   const it = activeClassroomData.content && activeClassroomData.content.items && activeClassroomData.content.items[itemId];
   if (!it) return;
   openProtectedPdfViewer(it.url, `${it.title} (${it.subject || "Notes"})`);
-      }
+}
