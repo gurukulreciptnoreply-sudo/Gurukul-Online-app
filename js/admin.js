@@ -3194,3 +3194,565 @@ async function adminPrintAllLabels3PerA4() {
   bindDirectPdfHandlers();
   window.addEventListener("load", bindDirectPdfHandlers);
 })();
+/* =====================================================================
+   V5 PERMANENT FIX (PASTE AT VERY BOTTOM OF js/admin.js)
+   1. Fixes Right-Side Cut-Off in ALL 8 Admin Tabs (Test, Class, Book, etc.)
+   2. Zero-Hang CBT Test Uploader (Debounced Auto-Save + 20/Page Pagination)
+   3. Blocks Background Firebase Re-Renders While Typing in Test Form
+   ===================================================================== */
+(function initAdminMobileLayoutAndAntiHangV5() {
+  const DRAFT_KEY_V5 = "GURUKUL_ADMIN_CBT_DRAFT_V2";
+  const QUESTIONS_PER_PAGE = 20;
+
+  // ---------------------------------------------------------
+  // 1. ENFORCE TRUE MOBILE VIEWPORT (STOPS DESKTOP ZOOM-OUT)
+  // ---------------------------------------------------------
+  function ensureMobileViewport() {
+    let vp = document.querySelector('meta[name="viewport"]');
+    if (!vp) {
+      vp = document.createElement("meta");
+      vp.name = "viewport";
+      document.head.appendChild(vp);
+    }
+    vp.setAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover");
+  }
+  ensureMobileViewport();
+
+  // ---------------------------------------------------------
+  // 2. PERMANENT MOBILE CSS FIX FOR ALL 8 ADMIN TABS
+  // ---------------------------------------------------------
+  if (!document.getElementById("gurukulAdminResponsiveFixV5")) {
+    const style = document.createElement("style");
+    style.id = "gurukulAdminResponsiveFixV5";
+    style.textContent = `
+      html, body {
+        max-width: 100vw !important;
+        width: 100% !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
+      }
+      #adminAppShell,
+      #adminWorkspaceContainer {
+        max-width: 100% !important;
+        width: 100% !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
+      }
+      /* CSS Grid child overflow fix — stops cards stretching past right edge */
+      #adminAppShell .grid > *,
+      #adminWorkspaceContainer .grid > *,
+      #adminWorkspaceContainer .ed-card {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      #adminWorkspaceContainer .ed-card {
+        overflow-x: hidden !important;
+        word-break: break-word !important;
+      }
+      /* Inputs, selects & textareas stay strictly inside mobile width */
+      #adminWorkspaceContainer input:not([type="checkbox"]):not([type="radio"]),
+      #adminWorkspaceContainer select,
+      #adminWorkspaceContainer textarea {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      #adminWorkspaceContainer input[type="file"] {
+        font-size: 11px !important;
+        overflow: hidden !important;
+      }
+      /* Horizontal scrollable 8-Tab bar without expanding the page */
+      .admin-tabs-scroll-v5 {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        gap: 6px !important;
+        padding-bottom: 4px !important;
+        scrollbar-width: none !important;
+      }
+      .admin-tabs-scroll-v5::-webkit-scrollbar {
+        display: none !important;
+      }
+      .admin-tabs-scroll-v5 .admin-tab-btn {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+      }
+      /* Force single-column clean layout on phones (< 768px) */
+      @media (max-width: 767px) {
+        #adminAppShell header,
+        #adminAppShell header > div {
+          flex-wrap: wrap !important;
+          max-width: 100% !important;
+        }
+        #adminWorkspaceContainer .ed-card {
+          padding: 12px !important;
+        }
+        #adminWorkspaceContainer .min-w-\\[220px\\],
+        #adminWorkspaceContainer .min-w-\\[230px\\],
+        #adminWorkspaceContainer .min-w-\\[180px\\] {
+          min-width: 0 !important;
+          width: 100% !important;
+        }
+        #adminWorkspaceContainer .flex:not(.admin-tabs-scroll-v5) {
+          flex-wrap: wrap !important;
+        }
+        #adminWorkspaceContainer button,
+        #adminWorkspaceContainer a,
+        #adminWorkspaceContainer label {
+          max-width: 100% !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function applyTabScrollFix() {
+    const firstTab = document.querySelector(".admin-tab-btn");
+    if (firstTab && firstTab.parentElement) {
+      firstTab.parentElement.classList.add("admin-tabs-scroll-v5");
+    }
+  }
+  applyTabScrollFix();
+  window.addEventListener("load", applyTabScrollFix);
+
+  // ---------------------------------------------------------
+  // 3. ZERO-HANG DEBOUNCED DRAFT SAVE & BULK PARSER
+  // ---------------------------------------------------------
+  const TYPE_META_V5 = {
+    TOPIC_WISE: { badge: "📘 Topic-Wise", cls: "bg-sky-100 text-sky-800" },
+    WEEKLY: { badge: "📅 Weekly Test", cls: "bg-violet-100 text-violet-800" },
+    FULL_SYLLABUS: { badge: "🎯 Complete Syllabus", cls: "bg-amber-100 text-amber-900" }
+  };
+
+  function normTypeV5(val) {
+    const v = String(val || "").toUpperCase();
+    if (v === "TOPIC_WISE" || v === "TOPIC") return "TOPIC_WISE";
+    if (v === "WEEKLY") return "WEEKLY";
+    return "FULL_SYLLABUS";
+  }
+
+  function toDtLocalV5(ts) {
+    const n = Number(ts) || 0;
+    if (n <= 0) return "";
+    const d = new Date(n);
+    if (isNaN(d.getTime())) return "";
+    const pad = (x) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function defaultMetaV5() {
+    const firstCat = (typeof APP_CONFIG !== "undefined" && Array.isArray(APP_CONFIG.categories))
+      ? (APP_CONFIG.categories.find((c) => c !== "All") || "All")
+      : "All";
+    return {
+      editingTestId: null,
+      title: "",
+      testType: "TOPIC_WISE",
+      scheduledAt: 0,
+      batchId: "",
+      category: firstCat,
+      duration: 30,
+      plusMark: 4,
+      minusMark: 1
+    };
+  }
+
+  ADMIN_STATE.draftPage = ADMIN_STATE.draftPage || 1;
+  let draftSaveTimer = null;
+  let bulkParseTimer = null;
+
+  function saveDraftNowV5() {
+    if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+    try {
+      const payload = JSON.stringify({
+        meta: ADMIN_STATE.draftTestMeta || defaultMetaV5(),
+        questions: ADMIN_STATE.draftTestQuestions || [],
+        bulkRawText: (ADMIN_STATE.bulkRawText || "").slice(0, 60000)
+      });
+      localStorage.setItem(DRAFT_KEY_V5, payload);
+    } catch (e) {
+      // Storage full hone par app hang na ho
+    }
+  }
+
+  function saveDraftDebouncedV5() {
+    if (draftSaveTimer) clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(saveDraftNowV5, 700);
+  }
+
+  // Override Meta Sync with Zero-Lag Debounce
+  window.adminSyncTestMeta = function () {
+    const m = ADMIN_STATE.draftTestMeta || defaultMetaV5();
+    const tEl = document.getElementById("admTestTitle");
+    const typeEl = document.getElementById("admTestType");
+    const schedEl = document.getElementById("admTestSchedule");
+    const bEl = document.getElementById("admTestBatch");
+    const cEl = document.getElementById("admTestCategory");
+    const dEl = document.getElementById("admTestDuration");
+    const pEl = document.getElementById("admTestPlus");
+    const nEl = document.getElementById("admTestMinus");
+
+    if (tEl) m.title = tEl.value;
+    if (typeEl) m.testType = normTypeV5(typeEl.value);
+    if (schedEl) {
+      const ms = schedEl.value ? new Date(schedEl.value).getTime() : 0;
+      m.scheduledAt = (!isNaN(ms) && ms > 0) ? ms : 0;
+    }
+    if (bEl) m.batchId = bEl.value;
+    if (cEl) m.category = cEl.value;
+    if (dEl) m.duration = dEl.value === "" ? "" : Number(dEl.value);
+    if (pEl) m.plusMark = pEl.value === "" ? "" : Number(pEl.value);
+    if (nEl) m.minusMark = nEl.value === "" ? "" : Number(nEl.value);
+
+    ADMIN_STATE.draftTestMeta = m;
+    saveDraftDebouncedV5();
+  };
+
+  function renderBulkStatusSafeV5() {
+    const box = document.getElementById("admBulkStatusBox");
+    if (!box || typeof adminParsePipeBulk !== "function") return;
+    const { valid, errors } = adminParsePipeBulk(ADMIN_STATE.bulkRawText, ADMIN_STATE.bulkStripNumbering);
+    if (!valid.length && !errors.length) {
+      box.innerHTML = `<span class="text-slate-500">Format: <code>Question || A || B || C || D || Ans || Explanation</code></span>`;
+      return;
+    }
+    const errPreview = errors.slice(0, 8).map((e) => `<div><strong>Line ${e.lineNo}:</strong> ${escapeHtml(e.reason)}</div>`).join("");
+    const moreErr = errors.length > 8 ? `<div class="font-bold">...और ${errors.length - 8} अन्य लाइनों में त्रुटि है।</div>` : "";
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2 font-extrabold text-[11px]">
+        <span class="text-emerald-700">✅ Valid: ${valid.length} सवाल</span>
+        ${errors.length ? `<span class="text-rose-600">⚠️ Errors: ${errors.length} लाइन</span>` : `<span class="text-indigo-600">सभी लाइनें बिल्कुल सही हैं!</span>`}
+      </div>
+      ${errors.length ? `<div class="mt-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 max-h-24 overflow-y-auto space-y-0.5 text-[10px]">${errPreview}${moreErr}</div>` : ""}
+    `;
+  }
+
+  // Override Bulk Textarea Input with 450ms Debounce (100+ lines paste won't freeze phone!)
+  window.adminOnBulkTextInput = function (val) {
+    ADMIN_STATE.bulkRawText = val;
+    const box = document.getElementById("admBulkStatusBox");
+    if (box && val.length > 500) {
+      box.innerHTML = `<span class="text-indigo-600 font-bold">⏳ प्रश्न चेक हो रहे हैं...</span>`;
+    }
+    if (bulkParseTimer) clearTimeout(bulkParseTimer);
+    bulkParseTimer = setTimeout(() => {
+      renderBulkStatusSafeV5();
+      saveDraftDebouncedV5();
+    }, 450);
+  };
+
+  window.adminImportBulkQuestions = function () {
+    window.adminSyncTestMeta();
+    const { valid, errors } = adminParsePipeBulk(ADMIN_STATE.bulkRawText, ADMIN_STATE.bulkStripNumbering);
+    if (!valid.length) {
+      return showAppAlert(
+        errors.length
+          ? `कोई भी सही प्रश्न नहीं मिला।\nपहली त्रुटि (Line ${errors[0].lineNo}): ${errors[0].reason}`
+          : "कृपया बॉक्स में || फॉर्मेट में प्रश्न पेस्ट करें।",
+        "बल्क इम्पोर्ट त्रुटि",
+        "DANGER"
+      );
+    }
+    ADMIN_STATE.draftTestQuestions.push(...valid);
+    ADMIN_STATE.bulkRawText = "";
+    ADMIN_STATE.draftPage = Math.max(1, Math.ceil(ADMIN_STATE.draftTestQuestions.length / QUESTIONS_PER_PAGE));
+    saveDraftNowV5();
+    showToast(`${valid.length} प्रश्न जुड़ गए! (कुल: ${ADMIN_STATE.draftTestQuestions.length})`, "SUCCESS");
+    renderAdminWorkspace(true);
+  };
+
+  window.adminGoDraftPage = function (pageNum) {
+    const totalPages = Math.max(1, Math.ceil((ADMIN_STATE.draftTestQuestions || []).length / QUESTIONS_PER_PAGE));
+    ADMIN_STATE.draftPage = Math.min(totalPages, Math.max(1, pageNum));
+    renderAdminWorkspace(true);
+  };
+
+  // Safe Publish with Loading Lock (Stops Double-Tap Freeze)
+  const _prevPublishV5 = window.adminPublishCBTTest;
+  window.adminPublishCBTTest = async function () {
+    const btn = document.getElementById("admPublishTestBtn");
+    if (btn && btn.disabled) return;
+    saveDraftNowV5();
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> टेस्ट सेव/पब्लिश हो रहा है...';
+    }
+    try {
+      await _prevPublishV5();
+      ADMIN_STATE.draftPage = 1;
+    } catch (err) {
+      showAppAlert("टेस्ट पब्लिश करने में त्रुटि: " + (err.message || err), "Error", "DANGER");
+    } finally {
+      const b2 = document.getElementById("admPublishTestBtn");
+      if (b2) b2.disabled = false;
+    }
+  };
+
+  // ---------------------------------------------------------
+  // 4. MOBILE-FIRST ZERO-CUTOFF, PAGINATED CBT TEST TAB
+  // ---------------------------------------------------------
+  window.renderAdminTestsTab = function (container) {
+    applyTabScrollFix();
+    const allTests = Object.values(ADMIN_STATE.tests || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const batches = Object.values(ADMIN_STATE.batches || {});
+    const m = { ...defaultMetaV5(), ...(ADMIN_STATE.draftTestMeta || {}) };
+    m.testType = normTypeV5(m.testType);
+    const editQ = (ADMIN_STATE.editingQuestionIdx >= 0) ? ADMIN_STATE.draftTestQuestions[ADMIN_STATE.editingQuestionIdx] : null;
+    const categories = (APP_CONFIG && APP_CONFIG.categories ? APP_CONFIG.categories : []).filter((c) => c !== "All");
+    const now = Date.now();
+
+    const totalQ = (ADMIN_STATE.draftTestQuestions || []).length;
+    const totalPages = Math.max(1, Math.ceil(totalQ / QUESTIONS_PER_PAGE));
+    if (ADMIN_STATE.draftPage > totalPages) ADMIN_STATE.draftPage = totalPages;
+    const startIdx = (ADMIN_STATE.draftPage - 1) * QUESTIONS_PER_PAGE;
+    const visibleDraftQs = (ADMIN_STATE.draftTestQuestions || []).slice(startIdx, startIdx + QUESTIONS_PER_PAGE);
+
+    const filteredTests = allTests.filter((t) => {
+      const f = ADMIN_STATE.adminTestTypeFilter || "ALL";
+      if (f === "ALL") return true;
+      if (f === "UPCOMING") return (Number(t.scheduledAt) || 0) > now;
+      return normTypeV5(t.testType) === f;
+    });
+    const upcomingCnt = allTests.filter((t) => (Number(t.scheduledAt) || 0) > now).length;
+
+    container.innerHTML = `
+      <div class="grid lg:grid-cols-2 gap-4 text-xs">
+        <!-- Smart CBT Test Builder (Mobile-First, Zero Cut-Off, Paginated) -->
+        <div class="ed-card p-3 sm:p-4 rounded-2xl space-y-3 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-pink-700">
+              <i class="fa-solid fa-laptop-code mr-1"></i> ${m.editingTestId ? "CBT टेस्ट एडिट करें" : "नया ऑनलाइन CBT टेस्ट"}
+            </h3>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Auto-Save ON</span>
+              ${(totalQ || m.title || m.editingTestId)
+                ? `<button type="button" onclick="adminClearTestDraft()" class="bg-rose-50 text-rose-600 px-2 py-0.5 rounded-lg font-extrabold text-[10px]">Clear Draft</button>`
+                : ""}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" id="admTestTitle" value="${escapeHtml(m.title || "")}" oninput="adminSyncTestMeta()" placeholder="टेस्ट का नाम (जैसे: Class 6 Complete Test) *" class="ed-input sm:col-span-2 px-3 py-2 rounded-xl font-bold" />
+
+            <select id="admTestType" onchange="adminSyncTestMeta()" class="ed-input px-3 py-2 rounded-xl font-extrabold text-indigo-900 bg-indigo-50/40">
+              <option value="TOPIC_WISE" ${m.testType === "TOPIC_WISE" ? "selected" : ""}>📘 Topic-Wise Test</option>
+              <option value="WEEKLY" ${m.testType === "WEEKLY" ? "selected" : ""}>📅 Weekly Test</option>
+              <option value="FULL_SYLLABUS" ${m.testType === "FULL_SYLLABUS" ? "selected" : ""}>🎯 Complete Syllabus Test</option>
+            </select>
+
+            <select id="admTestBatch" onchange="adminSyncTestMeta()" class="ed-input px-3 py-2 rounded-xl font-bold">
+              <option value="" ${!m.batchId ? "selected" : ""}>FREE Test (सभी छात्रों के लिए)</option>
+              ${batches.map((b) => `<option value="${escapeHtml(b.batchId)}" ${m.batchId === b.batchId ? "selected" : ""}>Batch: ${escapeHtml(b.title)}</option>`).join("")}
+            </select>
+
+            <select id="admTestCategory" onchange="adminSyncTestMeta()" class="ed-input px-3 py-2 rounded-xl font-bold">
+              ${categories.map((c) => `<option value="${escapeHtml(c)}" ${m.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+            </select>
+
+            <div class="grid grid-cols-3 gap-1.5">
+              <input type="number" id="admTestDuration" value="${escapeHtml(String(m.duration ?? 30))}" oninput="adminSyncTestMeta()" placeholder="मिनट" class="ed-input px-2 py-2 rounded-xl font-bold" />
+              <input type="number" id="admTestPlus" value="${escapeHtml(String(m.plusMark ?? 4))}" step="0.5" oninput="adminSyncTestMeta()" placeholder="+अंक" class="ed-input px-2 py-2 rounded-xl font-bold" />
+              <input type="number" id="admTestMinus" value="${escapeHtml(String(m.minusMark ?? 1))}" step="0.25" min="0" oninput="adminSyncTestMeta()" placeholder="-अंक" class="ed-input px-2 py-2 rounded-xl font-bold" />
+            </div>
+
+            <div class="sm:col-span-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <label for="admTestSchedule" class="text-[11px] font-extrabold text-amber-950">
+                  <i class="fa-regular fa-calendar-check text-amber-600 mr-1"></i> Upcoming Schedule (वैकल्पिक)
+                </label>
+                ${m.scheduledAt
+                  ? `<button type="button" onclick="adminClearTestSchedule()" class="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-extrabold text-[10px]">Remove Schedule</button>`
+                  : `<span class="text-[10px] text-slate-500">खाली = तुरंत Live</span>`}
+              </div>
+              <input type="datetime-local" id="admTestSchedule" value="${toDtLocalV5(m.scheduledAt)}" onchange="adminSyncTestMeta()" class="ed-input px-3 py-1.5 rounded-lg bg-white font-bold text-slate-800" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl font-extrabold">
+            <button type="button" onclick="adminSwitchTestInputMode('bulk')" class="py-2 px-2 rounded-lg text-[11px] transition ${ADMIN_STATE.testInputMode === "bulk" ? "bg-indigo-600 text-white shadow" : "text-slate-700"}">
+              <i class="fa-solid fa-bolt mr-1"></i> Bulk (|| Format)
+            </button>
+            <button type="button" onclick="adminSwitchTestInputMode('single')" class="py-2 px-2 rounded-lg text-[11px] transition ${ADMIN_STATE.testInputMode === "single" ? "bg-indigo-600 text-white shadow" : "text-slate-700"}">
+              <i class="fa-solid fa-plus mr-1"></i> ${editQ ? `Edit Q#${ADMIN_STATE.editingQuestionIdx + 1}` : "1-by-1 + Image"}
+            </button>
+          </div>
+
+          ${ADMIN_STATE.testInputMode === "bulk" ? `
+            <div class="bg-slate-50 p-3 rounded-2xl border space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-extrabold text-slate-800 text-[11px]">हर लाइन में 1 प्रश्न (<code>||</code> से अलग करें)</span>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" onclick="adminInsertPipeSample()" class="bg-indigo-100 text-indigo-800 font-bold px-2.5 py-1 rounded-lg text-[10px]">Sample डालें</button>
+                  <label class="bg-slate-800 text-amber-300 font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer inline-flex items-center">
+                    <i class="fa-solid fa-file-import mr-1"></i>.txt / .json फ़ाइल
+                    <input type="file" accept=".txt,.json,.csv" onchange="adminHandleBulkFileUpload(this)" class="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <textarea id="admBulkTextarea" rows="5" oninput="adminOnBulkTextInput(this.value)" placeholder="प्रश्न || Option A || Option B || Option C || Option D || सही उत्तर (A/B/C/D) || व्याख्या (वैकल्पिक)" class="ed-input px-3 py-2 rounded-xl bg-white font-mono text-[11px] leading-relaxed">${escapeHtml(ADMIN_STATE.bulkRawText || "")}</textarea>
+
+              <label class="flex items-center gap-2 text-[11px] font-bold text-slate-600 cursor-pointer">
+                <input type="checkbox" ${ADMIN_STATE.bulkStripNumbering ? "checked" : ""} onchange="ADMIN_STATE.bulkStripNumbering=this.checked; adminOnBulkTextInput(document.getElementById('admBulkTextarea').value);" class="accent-indigo-600 shrink-0" />
+                <span>आगे से अपने-आप "1." या "Q1." हटाएं</span>
+              </label>
+
+              <div id="admBulkStatusBox" class="text-[11px]"></div>
+
+              <button type="button" onclick="adminImportBulkQuestions()" class="w-full bg-slate-900 text-amber-300 font-extrabold py-2.5 rounded-xl shadow">
+                <i class="fa-solid fa-file-circle-plus mr-1"></i> सभी Valid प्रश्न लिस्ट में जोड़ें
+              </button>
+            </div>
+          ` : `
+            <div class="bg-slate-50 p-3 rounded-2xl border space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="font-extrabold text-slate-800">${editQ ? `प्रश्न #${ADMIN_STATE.editingQuestionIdx + 1} एडिट करें` : "नया प्रश्न जोड़ें"}</span>
+                ${editQ ? `<button type="button" onclick="ADMIN_STATE.editingQuestionIdx=-1; renderAdminWorkspace(true);" class="text-rose-600 font-bold text-[10px]">Cancel Edit</button>` : ""}
+              </div>
+              <textarea id="admQText" rows="2" placeholder="प्रश्न लिखें..." class="ed-input px-3 py-2 rounded-xl bg-white font-bold">${escapeHtml(editQ?.q || "")}</textarea>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="text" id="admQA" value="${escapeHtml(editQ?.A || "")}" placeholder="Option A" class="ed-input px-2.5 py-1.5 rounded-lg bg-white" />
+                <input type="text" id="admQB" value="${escapeHtml(editQ?.B || "")}" placeholder="Option B" class="ed-input px-2.5 py-1.5 rounded-lg bg-white" />
+                <input type="text" id="admQC" value="${escapeHtml(editQ?.C || "")}" placeholder="Option C" class="ed-input px-2.5 py-1.5 rounded-lg bg-white" />
+                <input type="text" id="admQD" value="${escapeHtml(editQ?.D || "")}" placeholder="Option D" class="ed-input px-2.5 py-1.5 rounded-lg bg-white" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select id="admQCorrect" class="ed-input px-2.5 py-1.5 rounded-lg bg-white font-extrabold">
+                  ${["A", "B", "C", "D"].map((opt) => `<option value="${opt}" ${(editQ?.correct || "A") === opt ? "selected" : ""}>सही: ${opt}</option>`).join("")}
+                </select>
+                <input type="text" id="admQExp" value="${escapeHtml(editQ?.explanation || "")}" placeholder="व्याख्या (वैकल्पिक)" class="ed-input sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-white" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="text" id="admQImgUrl" value="${escapeHtml(editQ?.imageUrl || "")}" placeholder="प्रश्न इमेज लिंक (वैकल्पिक)" class="ed-input px-2.5 py-1.5 rounded-lg bg-white" />
+                <input type="file" id="admQImgFile" accept="image/*" class="ed-input px-2 py-1 rounded-lg bg-white text-[10px]" />
+              </div>
+              <button type="button" onclick="adminPushDraftQuestion()" class="w-full bg-slate-900 text-amber-300 font-extrabold py-2 rounded-xl">
+                ${editQ ? `✅ प्रश्न #${ADMIN_STATE.editingQuestionIdx + 1} अपडेट करें` : "+ लिस्ट में प्रश्न जोड़ें"}
+              </button>
+            </div>
+          `}
+
+          <!-- Paginated Draft Questions List (Zero Lag for 100-300 Questions) -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 font-extrabold text-slate-700">
+              <span>जुड़े हुए प्रश्न: <span class="text-indigo-700">${totalQ}</span> ${totalPages > 1 ? `<span class="text-[10px] text-slate-500">(पेज ${ADMIN_STATE.draftPage}/${totalPages})</span>` : ""}</span>
+              ${totalQ ? `<button type="button" onclick="adminExportDraftAsPipe()" class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[10px] font-bold"><i class="fa-regular fa-copy mr-1"></i>|| कॉपी करें</button>` : ""}
+            </div>
+
+            ${totalQ ? `
+              <div class="max-h-60 overflow-y-auto custom-scroll space-y-1.5">
+                ${visibleDraftQs.map((dq, offset) => {
+                  const realIdx = startIdx + offset;
+                  return `
+                    <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
+                      <div class="font-bold text-slate-900 text-[11px] leading-snug break-words">
+                        Q${realIdx + 1}. ${escapeHtml(dq.q)} <strong class="text-emerald-700">[${escapeHtml(dq.correct)}]</strong>
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between gap-1.5">
+                        <div class="text-[10px] text-slate-500 flex gap-2">
+                          ${dq.explanation ? `<span>💡 व्याख्या</span>` : ""}
+                          ${dq.imageUrl ? `<span>🖼️ इमेज</span>` : ""}
+                        </div>
+                        <div class="flex items-center gap-1 ml-auto">
+                          <button type="button" onclick="adminMoveDraftQuestion(${realIdx}, -1)" class="px-2 py-0.5 rounded bg-white border text-[10px]">↑</button>
+                          <button type="button" onclick="adminMoveDraftQuestion(${realIdx}, 1)" class="px-2 py-0.5 rounded bg-white border text-[10px]">↓</button>
+                          <button type="button" onclick="adminEditDraftQuestion(${realIdx})" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">Edit</button>
+                          <button type="button" onclick="adminRemoveDraftQuestion(${realIdx})" class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-black text-[10px]">✕</button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+
+              ${totalPages > 1 ? `
+                <div class="flex items-center justify-between gap-2 pt-1 text-[11px] font-extrabold">
+                  <button type="button" onclick="adminGoDraftPage(${ADMIN_STATE.draftPage - 1})" ${ADMIN_STATE.draftPage <= 1 ? "disabled" : ""} class="px-3 py-1 rounded-lg bg-slate-200 text-slate-800 disabled:opacity-40">← पिछले ${QUESTIONS_PER_PAGE}</button>
+                  <span class="text-slate-600">${startIdx + 1}–${Math.min(startIdx + QUESTIONS_PER_PAGE, totalQ)} / ${totalQ}</span>
+                  <button type="button" onclick="adminGoDraftPage(${ADMIN_STATE.draftPage + 1})" ${ADMIN_STATE.draftPage >= totalPages ? "disabled" : ""} class="px-3 py-1 rounded-lg bg-slate-200 text-slate-800 disabled:opacity-40">अगले ${QUESTIONS_PER_PAGE} →</button>
+                </div>
+              ` : ""}
+            ` : `<div class="p-3 rounded-xl bg-slate-50 text-center text-slate-400 font-bold">अभी कोई प्रश्न नहीं जुड़ा है।</div>`}
+          </div>
+
+          <button type="button" id="admPublishTestBtn" onclick="adminPublishCBTTest()" class="w-full emerald-gradient text-white font-extrabold py-3 rounded-xl shadow-lg">
+            <i class="fa-solid fa-paper-plane mr-1"></i> ${m.editingTestId ? "अपडेट किया हुआ CBT टेस्ट सेव करें" : "CBT टेस्ट पब्लिश / शेड्यूल करें"}
+          </button>
+        </div>
+
+        <!-- Published & Scheduled Tests List -->
+        <div class="ed-card p-3 sm:p-4 rounded-2xl space-y-3 min-w-0">
+          <h3 class="text-sm font-extrabold">CBT टेस्ट लिस्ट (${filteredTests.length}/${allTests.length})</h3>
+          <div class="flex flex-wrap gap-1.5 text-[10px] font-extrabold">
+            ${[
+              ["ALL", `All (${allTests.length})`],
+              ["UPCOMING", `⏰ Upcoming (${upcomingCnt})`],
+              ["TOPIC_WISE", "📘 Topic-Wise"],
+              ["WEEKLY", "📅 Weekly"],
+              ["FULL_SYLLABUS", "🎯 Complete Syllabus"]
+            ].map(([k, lbl]) => `
+              <button type="button" onclick="ADMIN_STATE.adminTestTypeFilter='${k}'; renderAdminWorkspace(true);" class="px-2.5 py-1 rounded-lg ${(ADMIN_STATE.adminTestTypeFilter || "ALL") === k ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}">${lbl}</button>
+            `).join("")}
+          </div>
+
+          <div class="space-y-2.5 max-h-[540px] overflow-y-auto custom-scroll">
+            ${filteredTests.length ? filteredTests.map((t) => {
+              const attCnt = Object.keys((ADMIN_STATE.testAttempts && ADMIN_STATE.testAttempts[t.testId]) || {}).length;
+              const minusVal = (t.minusMark !== undefined && t.minusMark !== null) ? t.minusMark : 1;
+              const tMeta = TYPE_META_V5[normTypeV5(t.testType)];
+              const schedMs = Number(t.scheduledAt) || 0;
+              const isUpcoming = schedMs > now;
+
+              return `
+                <div class="p-3 rounded-xl ${isUpcoming ? "bg-amber-50/60 border-amber-300" : "bg-slate-50 border-slate-200"} border space-y-1.5">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1">
+                      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${tMeta.cls}">${tMeta.badge}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${t.isFree ? "bg-emerald-100 text-emerald-800" : "bg-pink-100 text-pink-800"}">${t.isFree ? "FREE" : "BATCH"}</span>
+                      ${isUpcoming ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-400 text-slate-950">⏰ UPCOMING</span>` : ""}
+                    </div>
+                    <span class="text-[10px] font-bold text-indigo-700">${attCnt} छात्रों ने दिया</span>
+                  </div>
+                  <div class="font-extrabold text-sm text-slate-900 break-words">${escapeHtml(t.title)}</div>
+                  ${isUpcoming ? `<div class="text-[11px] font-extrabold text-amber-800"><i class="fa-regular fa-clock mr-1"></i>शेड्यूल समय: ${formatDateTime(schedMs)}</div>` : ""}
+                  <div class="text-[11px] text-slate-500">${(t.questions || []).length} सवाल • ${t.duration} Min • +${t.plusMark}/-${minusVal}</div>
+                  <div class="flex flex-wrap gap-1.5 pt-1">
+                    <button type="button" onclick="adminEditPublishedTest('${escapeHtml(t.testId)}')" class="bg-amber-100 text-amber-900 font-bold px-3 py-1.5 rounded-lg text-[10px]"><i class="fa-solid fa-pen mr-1"></i>Edit Test</button>
+                    <button type="button" onclick="adminViewTestLeaderboard('${escapeHtml(t.testId)}')" class="bg-indigo-600 text-white font-bold px-3 py-1.5 rounded-lg text-[10px]">रैंक लिस्ट देखें</button>
+                    <button type="button" onclick="adminDeleteCBTTest('${escapeHtml(t.testId)}')" class="bg-rose-100 text-rose-700 font-bold px-3 py-1.5 rounded-lg text-[10px]">हटाएं</button>
+                  </div>
+                </div>
+              `;
+            }).join("") : `<p class="text-center text-slate-400 py-8">इस सेक्शन में कोई टेस्ट नहीं है।</p>`}
+          </div>
+        </div>
+      </div>
+    `;
+
+    if (ADMIN_STATE.testInputMode === "bulk") renderBulkStatusSafeV5();
+  };
+
+  // ---------------------------------------------------------
+  // 5. PREVENT BACKGROUND FIREBASE UPDATES FROM HANGING FORM
+  // ---------------------------------------------------------
+  const _origRenderWsV5 = window.renderAdminWorkspace;
+  window.renderAdminWorkspace = function (force = false) {
+    applyTabScrollFix();
+    if (!force && ADMIN_STATE.activeTab === "tests") {
+      const container = document.getElementById("adminWorkspaceContainer");
+      const activeEl = document.activeElement;
+      const isTyping =
+        activeEl &&
+        container &&
+        container.contains(activeEl) &&
+        (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA");
+      if (isTyping) return;
+    }
+    return _origRenderWsV5();
+  };
+})();
