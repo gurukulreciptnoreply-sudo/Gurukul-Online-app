@@ -126,16 +126,48 @@ jobs:
               f.write(gradle)
           EOF
 
-      - name: 7. Embed Official Gurukul School Logo as App Icon
+      - name: 7. Embed Ultra-Sharp HD Adaptive App Icon (No Blur / No Crop)
         run: |
           if ! command -v convert >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y imagemagick
           fi
 
           curl -fsSL "https://gsssdhankoli.github.io/Logo.png/logo.png" -o school_logo.png
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
-          declare -A SIZES=(
+          mkdir -p android/app/src/main/res/values
+          cat << 'EOF' > android/app/src/main/res/values/ic_launcher_background.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#FFFFFF</color>
+          </resources>
+          EOF
+
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26
+          cat << 'EOF' > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          # Adaptive Foreground (66% safe-zone centered so Android never zooms/clips logo)
+          declare -A FG_SIZES=(
+            ["mipmap-mdpi"]=108
+            ["mipmap-hdpi"]=162
+            ["mipmap-xhdpi"]=216
+            ["mipmap-xxhdpi"]=324
+            ["mipmap-xxxhdpi"]=432
+          )
+          declare -A FG_INNER=(
+            ["mipmap-mdpi"]=72
+            ["mipmap-hdpi"]=108
+            ["mipmap-xhdpi"]=144
+            ["mipmap-xxhdpi"]=216
+            ["mipmap-xxxhdpi"]=288
+          )
+          declare -A LEGACY_SIZES=(
             ["mipmap-mdpi"]=48
             ["mipmap-hdpi"]=72
             ["mipmap-xhdpi"]=96
@@ -143,12 +175,22 @@ jobs:
             ["mipmap-xxxhdpi"]=192
           )
 
-          for DIR in "${!SIZES[@]}"; do
-            SZ=${SIZES[$DIR]}
+          for DIR in "${!FG_SIZES[@]}"; do
+            FSZ=${FG_SIZES[$DIR]}
+            ISZ=${FG_INNER[$DIR]}
+            LSZ=${LEGACY_SIZES[$DIR]}
+            L_INNER=$((LSZ * 88 / 100))
             mkdir -p "android/app/src/main/res/$DIR"
-            convert school_logo.png -background white -alpha remove -alpha off -resize "${SZ}x${SZ}" -gravity center -extent "${SZ}x${SZ}" "android/app/src/main/res/$DIR/ic_launcher.png"
+
+            convert school_logo.png -filter Lanczos -resize "${ISZ}x${ISZ}" -unsharp 0x0.75+0.75+0.008 \
+              -background none -gravity center -extent "${FSZ}x${FSZ}" \
+              "android/app/src/main/res/$DIR/ic_launcher_foreground.png"
+
+            convert school_logo.png -filter Lanczos -resize "${L_INNER}x${L_INNER}" -unsharp 0x0.75+0.75+0.008 \
+              -background white -alpha remove -alpha off -gravity center -extent "${LSZ}x${LSZ}" \
+              "android/app/src/main/res/$DIR/ic_launcher.png"
+
             cp "android/app/src/main/res/$DIR/ic_launcher.png" "android/app/src/main/res/$DIR/ic_launcher_round.png"
-            cp "android/app/src/main/res/$DIR/ic_launcher.png" "android/app/src/main/res/$DIR/ic_launcher_foreground.png"
           done
 
       - name: 8. Build Release APK & Play Store AAB
