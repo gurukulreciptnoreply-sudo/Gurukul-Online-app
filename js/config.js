@@ -645,3 +645,82 @@ function applyAppTheme(mode) {
 function toggleAppTheme() {
   applyAppTheme(APP_STATE.theme === "dark" ? "light" : "dark");
 }
+/* =====================================================================
+   SECRET ADMIN-ONLY CHROME GATE (HIDES "ONLY FOR STAFF" BUTTON)
+   Paste at the very bottom of js/config.js
+   - Completely removes visible "Admin Login (Only for Staff)" button
+   - Admin unlocks Chrome Login via 5-Tap on Logo OR ?admin=1 URL
+   - Hides Sign-Up on Chrome & Auto-Logs-Out any student who tries
+   ===================================================================== */
+(function initSecretChromeAdminGate() {
+  const isUrlAdminMode = new URLSearchParams(window.location.search).get("admin") === "1";
+
+  function activateSecretAdminLoginView() {
+    APP_STATE.adminGateBypass = true;
+    const gateEl = document.getElementById("appOnlySecurityGate");
+    if (gateEl) gateEl.classList.add("hidden");
+
+    // Chrome पर केवल Login दिखे, Sign-Up टैब बंद रहे
+    if (typeof switchAuthMode === "function") switchAuthMode("LOGIN");
+    const signupTab = document.getElementById("authTabSignupBtn");
+    const signupForm = document.getElementById("signupFormBox");
+    if (signupTab) signupTab.classList.add("hidden");
+    if (signupForm) signupForm.classList.add("hidden");
+  }
+
+  function setupHiddenLockScreen() {
+    const gateEl = document.getElementById("appOnlySecurityGate");
+    if (!gateEl) return;
+
+    // 1. स्क्रीन से "Admin Login (Only for Staff)" बटन स्थायी हटाएं
+    const staffBtn = gateEl.querySelector('button[onclick*="bypassGateForAdminLogin"]');
+    if (staffBtn) staffBtn.remove();
+
+    // 2. स्कूल के लोगो पर सीक्रेट 5-Tap अनलॉक लगाएं
+    const logoImg = gateEl.querySelector("img");
+    if (logoImg && logoImg.dataset.secretTapBound !== "1") {
+      logoImg.dataset.secretTapBound = "1";
+      let tapCount = 0;
+      let tapTimer = null;
+
+      logoImg.addEventListener("click", () => {
+        tapCount++;
+        if (tapTimer) clearTimeout(tapTimer);
+        if (tapCount >= 5) {
+          tapCount = 0;
+          activateSecretAdminLoginView();
+          showToast("Admin Login अनलॉक हो गया।", "INFO");
+          return;
+        }
+        tapTimer = setTimeout(() => { tapCount = 0; }, 2200);
+      });
+    }
+
+    if (isUrlAdminMode && !APP_STATE.currentUser) {
+      activateSecretAdminLoginView();
+    }
+  }
+
+  // Override Gate Check: Student login in Chrome -> Instant SignOut + Hard Lock
+  const _origGateCheck = window.checkAppOnlySecurityGate;
+  window.checkAppOnlySecurityGate = function () {
+    setupHiddenLockScreen();
+
+    if (
+      APP_STATE.publicSettings.appOnlyLock &&
+      !isRunningInOfficialApp() &&
+      APP_STATE.currentUser &&
+      !APP_STATE.isAdmin
+    ) {
+      APP_STATE.adminGateBypass = false;
+      showToast("ब्राउज़र एक्सेस बंद है। छात्र कृपया ऑफिशियल Android APK में लॉगिन करें।", "DANGER");
+      if (typeof auth !== "undefined" && auth.signOut) {
+        auth.signOut().catch(() => {});
+      }
+    }
+
+    if (typeof _origGateCheck === "function") _origGateCheck();
+  };
+
+  window.addEventListener("DOMContentLoaded", setupHiddenLockScreen);
+})();
